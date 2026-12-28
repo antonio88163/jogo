@@ -2,8 +2,10 @@
 
 Jogo 3D de sobrevivência para Android, feito em Godot 4.4.
 
-- Arrasta o lado esquerdo pra andar; **BATER** derrota bicho e corta árvore.
-- Encosta no arbusto pra pegar fruta; **COMER** mata a fome.
-- Com 5 lenhas dá pra fazer **FOGUEIRA**: cura e espanta os bichos.
+- Esquerda da tela anda; arrastar a direita gira a câmera.
+- **BATER** (segura para repetir) ataca, corta árvore e minera.
+- **FORJAR**: espada de pedra (8 pedras, 4 lenhas) libera o ferro; espada de ferro (8 ferros, 4 lenhas).
+- **CASA**: parede, porta, janela, piso, telhado e cama. Colocar onde já tem peça desmonta.
+- Ao cair, dá para reviver no outro dia, na cama.
 
 Cada envio para `main` monta o APK, testa num celular virtual e publica em *Releases*.

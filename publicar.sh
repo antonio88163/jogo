@@ -27,8 +27,10 @@ if [ -n "${KEYSTORE_B64:-}" ]; then
   echo "$KEYSTORE_B64" | base64 -d > chave.jks
   export GODOT_ANDROID_KEYSTORE_RELEASE_USER=livevoz GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
 else
-  echo "::warning::Sem os segredos de assinatura: usando chave temporária"
-  cp debug.keystore chave.jks
+  echo "::warning::Sem os segredos de assinatura: usando chave de teste guardada no cache"
+  mkdir -p "$HOME/chave-teste"
+  [ -f "$HOME/chave-teste/teste.jks" ] || cp debug.keystore "$HOME/chave-teste/teste.jks"
+  cp "$HOME/chave-teste/teste.jks" chave.jks
   export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
 fi
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/chave.jks"
