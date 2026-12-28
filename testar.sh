@@ -1,0 +1,9 @@
+set -x
+mkdir -p build/telas
+adb install build/teste.apk
+adb logcat -c
+adb shell monkey -p br.antonio.sobrevivencia -c android.intent.category.LAUNCHER 1
+sleep 45
+adb exec-out screencap -p > build/telas/menu.png
+adb shell pidof br.antonio.sobrevivencia > build/telas/pid.txt || true
+adb logcat -d -s godot:* AndroidRuntime:E > build/telas/log.txt
