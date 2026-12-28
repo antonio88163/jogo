@@ -1,6 +1,7 @@
 set -x
 mkdir -p build/telas
 adb install build/teste.apk
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb shell monkey -p br.antonio.sobrevivencia -c android.intent.category.LAUNCHER 1
 sleep 45
