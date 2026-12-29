@@ -20,5 +20,6 @@ esperar_se_travou
 adb exec-out screencap -p > build/telas/jogando.png
 adb shell pidof br.antonio.sobrevivencia > build/telas/pid3.txt || true
 adb logcat -d -s godot:* AndroidRuntime:E > build/telas/log.txt
+adb logcat -d | tail -6000 > build/telas/tudo.txt || true
 adb logcat -d -b crash > build/telas/crash.txt || true
 adb logcat -d | grep -iE "sobrevivencia|lowmemory|lmkd|fatal|signal 1|ANR in" | tail -150 > build/telas/sistema.txt || true
