@@ -2,17 +2,17 @@
 # Uso: publicar.sh VERSION_CODE  (roda no GitHub Actions)
 set -euo pipefail
 code=$1
-v=4.4.1-stable
+v=4.5.1-stable
 base=https://github.com/godotengine/godot/releases/download/$v
 cd "$RUNNER_TEMP"
 curl -sSLfo g.zip $base/Godot_v${v}_linux.x86_64.zip && unzip -q g.zip && mv Godot_v${v}_linux.x86_64 godot
 curl -sSLfo t.tpz $base/Godot_v${v}_export_templates.tpz
-modelos="$HOME/.local/share/godot/export_templates/4.4.1.stable"
+modelos="$HOME/.local/share/godot/export_templates/4.5.1.stable"
 mkdir -p "$modelos" "$HOME/.config/godot"
 unzip -q -j -o t.tpz templates/android_release.apk templates/android_debug.apk -d "$modelos"
 keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey \
   -keyalg RSA -keysize 2048 -validity 100 -dname CN=debug
-cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<FIM
+cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<FIM
 [gd_resource type="EditorSettings" format=3]
 
 [resource]

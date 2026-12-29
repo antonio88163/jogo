@@ -31,6 +31,7 @@ var mat: StandardMaterial3D
 var mat_agua: StandardMaterial3D
 var luzes := {}        # Vector3i -> nó da tocha
 var geracao := 0
+var sem_threads := false  # modo seguro: monta um pedaço por quadro
 
 func _ready() -> void:
 	mat = StandardMaterial3D.new()
@@ -340,6 +341,9 @@ func atualizar(pos: Vector3) -> void:
 		if tarefas.size() >= 3:
 			break
 		pedindo[c] = true
+		if sem_threads:
+			_trabalho(c, _extras(c), geracao)
+			break
 		tarefas.append(WorkerThreadPool.add_task(_trabalho.bind(c, _extras(c), geracao)))
 	for c in pedacos.keys():
 		if maxi(absi(c.x - meio.x), absi(c.y - meio.y)) > raio + 1:

@@ -5,6 +5,7 @@ const I = preload("res://itens.gd")
 const Mundo = preload("res://mundo.gd")
 const HUD = preload("res://hud.gd")
 const Versao = preload("res://versao.gd")
+const MARCA := "user://abrindo"
 const REPO := "https://github.com/antonio88163/jogo/"
 const PASTA := "user://mundos"
 const DIA := 420.0
@@ -66,7 +67,13 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(PASTA)
 	_audio()
 	_ceu()
+	# se fechou na abertura da última vez, abre no modo seguro (mais simples)
+	var seguro := FileAccess.file_exists(MARCA)
+	FileAccess.open(MARCA, FileAccess.WRITE)
 	mundo = Mundo.new()
+	if seguro:
+		mundo.sem_threads = true
+		mundo.raio = 2
 	add_child(mundo)
 	jogador = M.pessoa()
 	add_child(jogador)
@@ -84,7 +91,6 @@ func _ready() -> void:
 	hud.jogo = self
 	add_child(hud)
 	hud.montar()
-	get_viewport().scaling_3d_scale = 0.75  # mais leve no celular
 	# mundo de fundo do menu
 	var t0 := Time.get_ticks_msec()
 	mundo.novo(2026, 0, {})
@@ -96,6 +102,9 @@ func _ready() -> void:
 	_camera(1.0)
 	_procurar_atualizacao()
 	print("INICIO_MS=", Time.get_ticks_msec() - t0)
+	if seguro:
+		sol.shadow_enabled = false
+	_abriu()
 	_medir()
 	if foto != "":
 		_fotografar()
@@ -103,6 +112,11 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	mundo.esperar()
+
+
+func _abriu() -> void:
+	await get_tree().create_timer(6.0).timeout
+	DirAccess.remove_absolute(MARCA)
 
 
 # mede os quadros pelo relógio e baixa a qualidade sozinho em aparelho fraco
@@ -124,7 +138,6 @@ func _medir() -> void:
 
 func _qualidade(nivel: int) -> void:
 	sol.shadow_enabled = nivel == 0
-	get_viewport().scaling_3d_scale = [0.75, 0.6, 0.4][nivel]
 	if nivel == 2:
 		mundo.raio = 2
 		camera.far = 70.0
