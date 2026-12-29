@@ -84,7 +84,9 @@ func _ready() -> void:
 	hud.jogo = self
 	add_child(hud)
 	hud.montar()
+	get_viewport().scaling_3d_scale = 0.75  # mais leve no celular
 	# mundo de fundo do menu
+	var t0 := Time.get_ticks_msec()
 	mundo.novo(2026, 0, {})
 	jogador.position = _lugar_seguro(8, 8)
 	mundo.preparar(jogador.position)
@@ -93,12 +95,20 @@ func _ready() -> void:
 	_hora()
 	_camera(1.0)
 	_procurar_atualizacao()
+	print("INICIO_MS=", Time.get_ticks_msec() - t0)
+	_medir()
 	if foto != "":
 		_fotografar()
 
 
 func _exit_tree() -> void:
 	mundo.esperar()
+
+
+func _medir() -> void:
+	for i in 12:
+		await get_tree().create_timer(10.0).timeout
+		print("FPS=", Engine.get_frames_per_second(), " estado_s=", (i + 1) * 10)
 
 
 # ---------- som ----------
