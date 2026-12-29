@@ -1,62 +1,95 @@
+# Ilha Final: battle royale contra bots
 extends Node3D
 
 const M = preload("res://modelos.gd")
-const I = preload("res://itens.gd")
-const Mundo = preload("res://mundo.gd")
+const Ilha = preload("res://ilha.gd")
 const HUD = preload("res://hud.gd")
 const Versao = preload("res://versao.gd")
-const MARCA := "user://abrindo"
-const REPO := "https://github.com/antonio88163/jogo/"
-const PASTA := "user://mundos"
-const DIA := 420.0
-const ALCANCE := 4.5
 
-var mundo: Node3D
-var hud: CanvasLayer
-var jogador: Node3D
+const REPO := "https://github.com/antonio88163/jogo/"
+const MARCA := "user://abrindo"
+const PERFIL := "user://perfil.json"
+const TOTAL := 24
+# dano, tempo entre tiros, pente, recarga, alcance, espalhamento, chumbos, automática
+const ARMAS := {
+	"pistola": {"nome": "Pistola", "dano": 18.0, "cad": 0.32, "pente": 12, "rec": 1.3, "alc": 60.0, "esp": 0.018, "n": 1, "auto": false},
+	"smg": {"nome": "Metralhadora", "dano": 13.0, "cad": 0.085, "pente": 30, "rec": 1.8, "alc": 55.0, "esp": 0.035, "n": 1, "auto": true},
+	"rifle": {"nome": "Fuzil", "dano": 22.0, "cad": 0.13, "pente": 30, "rec": 2.1, "alc": 110.0, "esp": 0.018, "n": 1, "auto": true},
+	"escopeta": {"nome": "Escopeta", "dano": 13.0, "cad": 0.85, "pente": 5, "rec": 2.6, "alc": 26.0, "esp": 0.07, "n": 7, "auto": false},
+	"sniper": {"nome": "Sniper", "dano": 80.0, "cad": 1.4, "pente": 5, "rec": 2.8, "alc": 200.0, "esp": 0.002, "n": 1, "auto": false},
+}
+const NOMES := ["Zeca", "Bira", "Tonho", "Dudu", "Nanda", "Juca", "Lia", "Kadu", "Mel", "Rato", "Faísca", "Duda", "Gringo",
+	"Pipoca", "Jade", "Neto", "Carol", "Biel", "Sushi", "Trovão", "Lobo", "Vivi", "Cadu", "Pantera", "Magrão"]
+const VISUAIS := [["d8452e", "2a3550", "c98d68"], ["2f7fd1", "22262e", "8d5a3b"], ["2fa35a", "4a3b2a", "e2b08c"], ["e0a526", "303038", "6e4630"], ["8b46c9", "20242c", "c98d68"]]
+# espera, tempo fechando, raio novo, dano por segundo
+const FASES := [[50.0, 35.0, 110.0, 2.0], [30.0, 28.0, 60.0, 4.0], [22.0, 22.0, 28.0, 7.0], [18.0, 18.0, 8.0, 11.0], [12.0, 14.0, 0.5, 18.0]]
+
+class Lutador:
+	var no: Node3D
+	var nome := ""
+	var pos := Vector3.ZERO
+	var giro := 0.0
+	var vy := 0.0
+	var vida := 100.0
+	var colete := 0.0
+	var vivo := true
+	var estado := "aviao"     # aviao, queda, paraquedas, chao
+	var armas := ["", ""]
+	var balas := [0, 0]
+	var reserva := [0, 0]
+	var atual := 0
+	var kits := 0
+	var espera := 0.0
+	var recarga := 0.0
+	var passo := 0.0
+	var andou := 0.0
+	var mira_arma: Node3D
+	var paraq: Node3D
+	# só dos bots
+	var destino := Vector3.ZERO
+	var alvo: Lutador
+	var pensar := 0.0
+	var reacao := 0.0
+	var salta_em := 0.0
+	var desvio := 0.0
+	var lado := 1.0
+
+var ilha: Node3D
+var hud
 var camera: Camera3D
 var sol: DirectionalLight3D
-var ambiente: Environment
-var ceu: ProceduralSkyMaterial
-var nuvens: Node3D
-var lanterna: OmniLight3D
-
-var arquivo := ""
-var nome_mundo := ""
-var inv := {}
-var barra := ["", "", "", "", "", ""]
-var selecionado := 0
-var vida := 100.0
-var fome := 100.0
-var dia := 1
-var hora := 0.08
-var mortos := 0
-var cama := Vector3.ZERO
-
+var eu: Lutador
+var lutadores: Array[Lutador] = []
+var itens := []                 # {tipo, pos, no, balas}
+var aviao: Node3D
+var aviao_de := Vector3.ZERO
+var aviao_ate := Vector3.ZERO
+var aviao_t := 0.0
+var anel: MeshInstance3D
+var centro := Vector2.ZERO
+var raio := 260.0
+var centro_novo := Vector2.ZERO
+var raio_novo := 110.0
+var centro_velho := Vector2.ZERO
+var raio_velho := 260.0
+var fase := 0
+var fase_t := 0.0
+var fechando := false
 var rodando := false
-var vel := Vector3.ZERO
-var no_chao := false
-var na_agua := false
-var golpe := 0.0
-var passo := 0.0
-var cam_giro := PI
-var cam_alto := 0.42
-var cam_dist := 6.5
-var alvo_bloco := Vector3i.ZERO
-var quebrando := 0.0
-var tem_alvo := false
-var rachadura: MeshInstance3D
-var marcador: MeshInstance3D
-var bichos := []
-var passaros := []
-var proximo_bicho := 45.0
-var tempo_salvar := 20.0
+var mortes := 0
+var cam_giro := 0.0
+var cam_alto := -0.15
+var mirando := false
+var agachado := false
+var curando := 0.0
+var perto := {}                 # arma no chão ao alcance
+var palco: Node3D
+var boneco_lobby: Node3D
+var perfil := {"visual": 0, "partidas": 0, "vitorias": 0, "abates": 0, "dificuldade": 1}
+var sons := {}
+var tocadores: Array[AudioStreamPlayer] = []
 var link_novo := ""
 var foto := ""
-var tocadores := []
-var ambiente_som: AudioStreamPlayer
-var sons := {}
-var batida := 0.0
 
 
 func _ready() -> void:
@@ -64,1142 +97,845 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--foto="):
 			foto = a.trim_prefix("--foto=")
-	DirAccess.make_dir_recursive_absolute(PASTA)
-	_audio()
-	_ceu()
-	# se fechou na abertura da última vez, abre no modo seguro (mais simples)
 	var seguro := FileAccess.file_exists(MARCA)
 	FileAccess.open(MARCA, FileAccess.WRITE)
-	mundo = Mundo.new()
-	if seguro:
-		mundo.sem_threads = true
-		mundo.raio = 2
-	add_child(mundo)
-	jogador = M.pessoa()
-	add_child(jogador)
-	lanterna = OmniLight3D.new()
-	lanterna.omni_range = 8.0
-	lanterna.light_color = Color("ffd8a0")
-	lanterna.position = Vector3(0, 2.0, 0.6)
-	jogador.add_child(lanterna)
+	var lido = JSON.parse_string(FileAccess.get_file_as_string(PERFIL)) if FileAccess.file_exists(PERFIL) else null
+	if lido is Dictionary:
+		perfil.merge(lido, true)
+	for n in ["t_pistola", "t_smg", "t_rifle", "t_escopeta", "t_sniper", "recarga", "vitoria", "passo", "ai", "pegar", "golpe", "comer", "pulo"]:
+		sons[n] = load("res://sons/%s.wav" % n)
+	for i in 10:
+		var t := AudioStreamPlayer.new()
+		add_child(t)
+		tocadores.append(t)
+	_ceu()
+	ilha = Ilha.new()
+	add_child(ilha)
 	camera = Camera3D.new()
-	camera.fov = 65.0
-	camera.far = 120.0
+	camera.fov = 70.0
+	camera.far = 600.0
 	add_child(camera)
-	_marcadores()
+	var cil := CylinderMesh.new()
+	cil.top_radius = 1.0
+	cil.bottom_radius = 1.0
+	cil.height = 1.0
+	cil.cap_top = false
+	cil.cap_bottom = false
+	cil.radial_segments = 48
+	anel = MeshInstance3D.new()
+	anel.mesh = cil
+	var am := StandardMaterial3D.new()
+	am.albedo_color = Color(0.2, 0.55, 1.0, 0.28)
+	am.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	am.cull_mode = BaseMaterial3D.CULL_DISABLED
+	anel.material_override = am
+	add_child(anel)
+	_palco()
 	hud = HUD.new()
 	hud.jogo = self
 	add_child(hud)
 	hud.montar()
-	# mundo de fundo do menu
-	var t0 := Time.get_ticks_msec()
-	mundo.novo(2026, 0, {})
-	jogador.position = _lugar_seguro(8, 8)
-	mundo.preparar(jogador.position)
-	cama = jogador.position
-	menu_inicial()
-	_hora()
-	_camera(1.0)
-	_procurar_atualizacao()
-	print("INICIO_MS=", Time.get_ticks_msec() - t0)
+	ilha.criar(randi() % 100000)
+	lobby()
 	if seguro:
 		sol.shadow_enabled = false
 	_abriu()
-	_medir()
+	_procurar_atualizacao()
 	if foto != "":
 		_fotografar()
-
-
-func _exit_tree() -> void:
-	mundo.esperar()
 
 
 func _abriu() -> void:
 	await get_tree().create_timer(6.0).timeout
 	DirAccess.remove_absolute(MARCA)
-
-
-# mede os quadros pelo relógio e baixa a qualidade sozinho em aparelho fraco
-func _medir() -> void:
-	var nivel := 0
-	if "swiftshader" in RenderingServer.get_video_adapter_name().to_lower():
-		nivel = 2  # sem placa de vídeo (celular virtual de teste)
-		_qualidade(nivel)
+	# aparelho fraco: tira a sombra
 	while is_inside_tree():
-		var quadros := Engine.get_frames_drawn()
-		var antes := Time.get_ticks_msec()
-		await get_tree().create_timer(8.0).timeout
-		var fps := (Engine.get_frames_drawn() - quadros) * 1000.0 / maxf(1.0, Time.get_ticks_msec() - antes)
-		print("FPS=", snappedf(fps, 0.1), " qualidade=", nivel)
-		if fps < 24.0 and nivel < 2 and foto == "" and not get_tree().paused:
-			nivel += 1
-			_qualidade(nivel)
+		var q := Engine.get_frames_drawn()
+		var t := Time.get_ticks_msec()
+		await get_tree().create_timer(6.0).timeout
+		var fps := (Engine.get_frames_drawn() - q) * 1000.0 / maxf(1.0, Time.get_ticks_msec() - t)
+		if fps < 26.0 and foto == "":
+			sol.shadow_enabled = false
 
 
-func _qualidade(nivel: int) -> void:
-	sol.shadow_enabled = nivel == 0
-	if nivel == 2:
-		mundo.raio = 2
-		camera.far = 70.0
+func _ceu() -> void:
+	var w := WorldEnvironment.new()
+	var e := Environment.new()
+	var s := Sky.new()
+	var m := ProceduralSkyMaterial.new()
+	m.sky_top_color = Color("3f7ed6")
+	m.sky_horizon_color = Color("bcdcf5")
+	m.ground_horizon_color = Color("bcdcf5")
+	m.ground_bottom_color = Color("2a5a7a")
+	s.sky_material = m
+	e.background_mode = Environment.BG_SKY
+	e.sky = s
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("a9bfd8")
+	e.ambient_light_energy = 0.4
+	e.fog_enabled = true
+	e.fog_light_color = Color("bcd6ee")
+	e.fog_density = 0.0015
+	e.fog_sky_affect = 0.0
+	w.environment = e
+	add_child(w)
+	sol = DirectionalLight3D.new()
+	sol.rotation_degrees = Vector3(-48, 35, 0)
+	sol.light_color = Color("fff0d8")
+	sol.light_energy = 0.85
+	sol.shadow_enabled = true
+	sol.directional_shadow_max_distance = 40.0
+	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	add_child(sol)
 
 
-# ---------- som ----------
-
-func _audio() -> void:
-	for nome in ["madeira", "rocha", "terra", "quebrar", "passo", "agua", "pulo", "gosma", "sombra", "javali", "passaros", "grilos",
-			"golpe", "ar", "ai", "comer", "colocar", "pegar", "nivel", "dia", "noite"]:
-		sons[nome] = load("res://sons/%s.wav" % nome)
-	for nome in ["dia", "noite", "passaros", "grilos"]:
-		var s: AudioStreamWAV = sons[nome]
-		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		s.loop_end = int(s.get_length() * s.mix_rate)
-	for i in 10:
-		var p := AudioStreamPlayer.new()
-		add_child(p)
-		tocadores.append(p)
-	for n in 2:
-		var p := AudioStreamPlayer.new()
-		add_child(p)
-		p.volume_db = -12.0 if n == 0 else -4.0
-		if n == 0:
-			p.stream = sons.dia
-			p.play()
-			p.name = "musica"
-		else:
-			ambiente_som = p
-
-
-func _clima(noite: bool) -> void:
-	var musica: AudioStreamPlayer = get_node("musica")
-	var m = sons.noite if noite else sons.dia
-	var a = sons.grilos if noite else sons.passaros
-	if musica.stream != m:
-		musica.stream = m
-		musica.play()
-	if ambiente_som.stream != a:
-		ambiente_som.stream = a
-		ambiente_som.play()
-
-
-func som(nome: String, volume := 0.0) -> void:
-	for p in tocadores:
-		if not p.playing:
-			p.stream = sons[nome]
-			p.volume_db = volume
-			p.pitch_scale = randf_range(0.88, 1.12)
-			p.play()
+func tocar_som(n: String, volume := 0.0) -> void:
+	for t in tocadores:
+		if not t.playing:
+			t.stream = sons[n]
+			t.volume_db = volume
+			t.pitch_scale = randf_range(0.95, 1.05)
+			t.play()
 			return
 
 
-# ---------- céu ----------
-
-func _ceu() -> void:
-	ceu = ProceduralSkyMaterial.new()
-	ceu.sun_angle_max = 6.0
-	var sky := Sky.new()
-	sky.sky_material = ceu
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	var we := WorldEnvironment.new()
-	ambiente = Environment.new()
-	ambiente.background_mode = Environment.BG_SKY
-	ambiente.sky = sky
-	ambiente.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	ambiente.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	ambiente.fog_enabled = true
-	ambiente.fog_mode = Environment.FOG_MODE_DEPTH
-	ambiente.fog_depth_begin = 34.0
-	ambiente.fog_depth_end = 66.0
-	ambiente.fog_sky_affect = 0.0
-	we.environment = ambiente
-	add_child(we)
-	sol = DirectionalLight3D.new()
-	sol.shadow_enabled = true
-	sol.directional_shadow_max_distance = 32.0
-	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	add_child(sol)
-	nuvens = Node3D.new()
-	add_child(nuvens)
-	for i in 12:
-		var centro := Vector3(randf_range(-60, 60), randf_range(50, 56), randf_range(-60, 60))
-		for k in 4:
-			var p := M.bola(nuvens, randf_range(2.0, 3.6), centro + Vector3(k * 2.8 - 4, randf_range(-0.5, 0.5), randf_range(-1.5, 1.5)), Color(1, 1, 1, 0.75), Vector3(1.3, 0.55, 1))
-			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-func _marcadores() -> void:
-	var m := ImmediateMesh.new()
-	var mm := StandardMaterial3D.new()
-	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mm.albedo_color = Color(0.05, 0.05, 0.05)
-	m.surface_begin(Mesh.PRIMITIVE_LINES, mm)
-	var q := []
-	for i in 8:
-		q.append(Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1) * 1.01 - Vector3.ONE * 0.005)
-	for i in 8:
-		for bit in [1, 2, 4]:
-			if not i & bit:
-				m.surface_add_vertex(q[i])
-				m.surface_add_vertex(q[i | bit])
-	m.surface_end()
-	marcador = MeshInstance3D.new()
-	marcador.mesh = m
-	add_child(marcador)
-	rachadura = MeshInstance3D.new()
-	var rm := StandardMaterial3D.new()
-	rm.albedo_texture = load("res://img/atlas.png")
-	rm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rachadura.material_override = rm
-	add_child(rachadura)
-	marcador.visible = false
-	rachadura.visible = false
-
-
-func _malha_rachadura(estagio: int) -> ArrayMesh:
-	var v := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var t := 20 + estagio
-	var u0 := Vector2(t % 8, t / 8) * Vector2(0.125, 0.25)
-	for face in Mundo.FACES:
-		var tx := [Vector2(0, 0), Vector2(0.125, 0), Vector2(0.125, 0.25), Vector2(0, 0.25)]
-		for k in [0, 1, 2, 0, 2, 3]:
-			v.append((face[1][k] - Vector3.ONE * 0.5) * 1.012 + Vector3.ONE * 0.5)
-			uv.append(u0 + tx[k])
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = v
-	a[Mesh.ARRAY_TEX_UV] = uv
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	return m
-
-
-# ---------- menus e mundos ----------
-
-func menu_inicial() -> void:
-	rodando = false
-	var col: VBoxContainer = hud.limpar_menu("MUNDO BRUTO", "Explora, cava, constrói e sobrevive")
-	hud.botao(col, "JOGAR", Color("2f7a3a"), menu_mundos)
-	hud.botao(col, "CRIAR MUNDO NOVO", Color("2a5a8a"), menu_criar)
-	hud.rodape()
-
-
-func _lista_mundos() -> Array:
-	var lista := []
-	for f in DirAccess.get_files_at(PASTA):
-		if f.ends_with(".json"):
-			var d = JSON.parse_string(FileAccess.get_file_as_string(PASTA + "/" + f))
-			if d is Dictionary:
-				lista.append([PASTA + "/" + f, d])
-	lista.sort_custom(func(a, b): return a[1].get("usado", 0) > b[1].get("usado", 0))
-	return lista
-
-
-func menu_mundos() -> void:
-	var lista := _lista_mundos()
-	if lista.is_empty():
-		menu_criar()
-		return
-	var col: VBoxContainer = hud.limpar_menu("MEUS MUNDOS")
-	var rolo := ScrollContainer.new()
-	rolo.custom_minimum_size = Vector2(520, mini(lista.size(), 4) * 76)
-	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(rolo)
-	var itens := VBoxContainer.new()
-	itens.add_theme_constant_override("separation", 10)
-	rolo.add_child(itens)
-	for m in lista:
-		var linha := HBoxContainer.new()
-		itens.add_child(linha)
-		var b: Button = hud.botao(linha, "%s  •  dia %d" % [m[1].nome, m[1].get("dia", 1)], Color("2f7a3a"), abrir_mundo.bind(m[0]), Vector2(428, 66))
-		b.mouse_filter = Control.MOUSE_FILTER_PASS
-		hud.botao(linha, "X", Color("8a3030"), menu_apagar.bind(m[0], m[1].nome), Vector2(66, 66))
-	hud.botao(col, "CRIAR MUNDO NOVO", Color("2a5a8a"), menu_criar)
-	hud.botao(col, "VOLTAR", Color("454b58"), menu_inicial)
-
-
-func menu_apagar(caminho: String, nome: String) -> void:
-	var col: VBoxContainer = hud.limpar_menu("APAGAR?", "O mundo \"%s\" some pra sempre." % nome)
-	hud.botao(col, "SIM, APAGAR", Color("8a3030"), func():
-		DirAccess.remove_absolute(caminho)
-		menu_mundos())
-	hud.botao(col, "NÃO", Color("454b58"), menu_mundos)
-
-
-func menu_criar() -> void:
-	var col: VBoxContainer = hud.limpar_menu("CRIAR MUNDO", "Dá um nome e escolhe o tipo")
-	var campo := LineEdit.new()
-	campo.placeholder_text = "Nome do mundo"
-	campo.max_length = 18
-	campo.custom_minimum_size = Vector2(500, 62)
-	campo.add_theme_font_size_override("font_size", 26)
-	col.add_child(campo)
-	for t in [["CONTINENTE  (terra e mar)", 0, Color("2f7a3a")], ["ILHAS  (muito mar)", 1, Color("1f6d80")], ["MONTANHAS  (cavernas)", 2, Color("6a5640")]]:
-		hud.botao(col, t[0], t[2], func():
-			var nome := campo.text.strip_edges()
-			criar_mundo(nome if nome != "" else "Mundo %d" % (_lista_mundos().size() + 1), t[1]))
-	hud.botao(col, "VOLTAR", Color("454b58"), menu_inicial)
-
-
-func _limpar_partida() -> void:
-	for b in bichos:
-		b.no.queue_free()
-	bichos.clear()
-	for p in passaros:
-		p.no.queue_free()
-	passaros.clear()
-	quebrando = 0.0
-	rachadura.visible = false
-	marcador.visible = false
-
-
-func _lugar_seguro(x: int, z: int) -> Vector3:
-	# procura terra firme perto do ponto
-	for r in range(0, 600, 6):
-		for d in [Vector2i(r, 0), Vector2i(-r, 0), Vector2i(0, r), Vector2i(0, -r), Vector2i(r, r), Vector2i(-r, -r)]:
-			var h: int = mundo.altura(x + d.x, z + d.y)
-			if h > Mundo.MAR + 1 and h < 30:
-				return Vector3(x + d.x + 0.5, h + 1.0, z + d.y + 0.5)
-	return Vector3(x, mundo.ALTO - 2, z)
-
-
-# lugar perto sem copa de árvore em cima, pra câmera não nascer dentro das folhas
-func _ceu_aberto(p: Vector3) -> Vector3:
-	for r in range(0, 15):
-		for dx in range(-r, r + 1):
-			for dz in range(-r, r + 1):
-				if maxi(absi(dx), absi(dz)) != r:
-					continue
-				var x := floori(p.x) + dx
-				var z := floori(p.z) + dz
-				var h: int = mundo.altura(x, z)
-				if h <= Mundo.MAR + 1 or h >= 30:
-					continue
-				var livre := true
-				for ox in range(-2, 3):
-					for oz in range(-2, 3):
-						for y in range(h + 2, mini(h + 12, Mundo.ALTO)):
-							if mundo.bloco(x + ox, y, z + oz) != I.AR:
-								livre = false
-				if livre:
-					return Vector3(x + 0.5, h + 1.0, z + 0.5)
-	return p
-
-
-func criar_mundo(nome: String, tipo: int) -> void:
-	_limpar_partida()
-	arquivo = "%s/%d.json" % [PASTA, int(Time.get_unix_time_from_system())]
-	nome_mundo = nome
-	mundo.novo(randi() % 1000000, tipo, {})
-	inv = {"machado_madeira": 1, "picareta_madeira": 1, "espada_madeira": 1, "tocha": 4, "fruta": 3}
-	barra = ["machado_madeira", "picareta_madeira", "espada_madeira", "tocha", "fruta", ""]
-	selecionado = 0
-	vida = 100.0
-	fome = 100.0
-	dia = 1
-	hora = 0.08
-	mortos = 0
-	var p := _lugar_seguro(0, 0)
-	cama = p
-	_iniciar(p)
-	# não começa dentro de uma árvore
-	while _bate(jogador.position, 0.3, 1.7) and jogador.position.y < Mundo.ALTO - 3:
-		jogador.position.y += 1.0
-	jogador.position = _ceu_aberto(jogador.position)
-	cama = jogador.position
-	_camera(1.0)
-	salvar()
-	hud.avisar("Segura o dedo num bloco pra quebrar")
-
-
-func abrir_mundo(caminho: String) -> void:
-	var d = JSON.parse_string(FileAccess.get_file_as_string(caminho))
-	if not d is Dictionary:
-		return
-	_limpar_partida()
-	arquivo = caminho
-	nome_mundo = d.nome
-	var m := {}
-	for p in d.get("blocos", []):
-		var pos := Vector3i(int(p[0]), int(p[1]), int(p[2]))
-		var c := Mundo.pedaco_de(pos.x, pos.z)
-		if not m.has(c):
-			m[c] = {}
-		m[c][pos] = int(p[3])
-	mundo.novo(int(d.semente), int(d.tipo), m)
-	inv = {}
-	for k in d.inv:
-		inv[k] = int(d.inv[k])
-	barra = d.barra
-	selecionado = int(d.selecionado)
-	vida = maxf(d.vida, 25.0)
-	fome = maxf(d.fome, 25.0)
-	dia = int(d.dia)
-	hora = d.hora
-	mortos = int(d.mortos)
-	cama = Vector3(d.cama[0], d.cama[1], d.cama[2])
-	_iniciar(Vector3(d.pos[0], d.pos[1], d.pos[2]))
-
-
-func salvar() -> void:
-	if arquivo == "":
-		return
-	var blocos := []
-	for c in mundo.mudancas.values():
-		for p in c:
-			blocos.append([p.x, p.y, p.z, c[p]])
-	var d := {"nome": nome_mundo, "semente": mundo.semente, "tipo": mundo.tipo, "blocos": blocos, "inv": inv, "barra": barra,
-		"selecionado": selecionado, "vida": vida, "fome": fome, "dia": dia, "hora": hora, "mortos": mortos,
-		"cama": [cama.x, cama.y, cama.z], "pos": [jogador.position.x, jogador.position.y, jogador.position.z],
-		"usado": Time.get_unix_time_from_system()}
-	# grava num arquivo ao lado e troca, para não perder o mundo se o app fechar no meio
-	var f := FileAccess.open(arquivo + ".novo", FileAccess.WRITE)
+func salvar_perfil() -> void:
+	var f := FileAccess.open(PERFIL, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(d, "", false))
-		f.close()
-		DirAccess.rename_absolute(arquivo + ".novo", arquivo)
+		f.store_string(JSON.stringify(perfil))
 
 
-func _iniciar(p: Vector3) -> void:
-	jogador.position = p
-	mundo.preparar(p)
-	vel = Vector3.ZERO
-	proximo_bicho = 45.0
+# ---------- lobby ----------
+
+func _palco() -> void:
+	palco = Node3D.new()
+	palco.position = Vector3(0, 200, 0)
+	add_child(palco)
+	for c in [[3.2, -0.3, "252c3c", false], [2.6, -0.12, "e8902a", true], [2.4, -0.08, "333c52", false]]:
+		var m := CylinderMesh.new()
+		m.top_radius = c[0]
+		m.bottom_radius = c[0]
+		m.height = 0.3 if c[1] == -0.3 else 0.12
+		M._no(palco, m, Vector3(0, c[1], 0), Color(c[2]), c[3])
+	for i in 7:
+		var x := (i - 3) * 2.6
+		M.cubo(palco, Vector3(1.6, 3.0 + (i * 7) % 4, 1.0), Vector3(x, 0.5, -9), Color("1d2535"))
+		M.cubo(palco, Vector3(1.2, 0.12, 0.1), Vector3(x, 1.6 + (i * 7) % 4 * 0.5, -8.4), Color("3aa0ff"), true)
+	M.cubo(palco, Vector3(40, 0.2, 30), Vector3(0, -0.55, -4), Color("151b28"))
+
+
+func _vestir() -> void:
+	if boneco_lobby:
+		boneco_lobby.queue_free()
+	var v: Array = VISUAIS[int(perfil.visual)]
+	boneco_lobby = M.pessoa(Color(v[0]), Color(v[1]), Color(v[2]))
+	palco.add_child(boneco_lobby)
+	var a := M.arma("rifle")
+	a.position = Vector3(0, 0, 0)
+	boneco_lobby.get_node("corpo/mao").add_child(a)
+	a.rotation_degrees = Vector3(0, 60, 0)
+	for i in [0, 2]:
+		boneco_lobby.get_node("corpo/braco%d" % i).rotation_degrees = Vector3(65, 25 if i == 2 else -40, 0)
+
+
+func lobby() -> void:
+	rodando = false
+	_limpar()
+	palco.visible = true
+	_vestir()
+	camera.fov = 45.0
+	camera.position = palco.position + Vector3(-1.1, 1.6, 5.2)
+	camera.look_at(palco.position + Vector3(-1.1, 1.05, 0))
+	hud.mostrar_lobby()
+
+
+func trocar_visual() -> void:
+	perfil.visual = (int(perfil.visual) + 1) % VISUAIS.size()
+	_vestir()
+	salvar_perfil()
+
+
+func trocar_dificuldade() -> void:
+	perfil.dificuldade = (int(perfil.dificuldade) + 1) % 3
+	salvar_perfil()
+	hud.mostrar_lobby()
+
+
+# ---------- partida ----------
+
+func _limpar() -> void:
+	for l in lutadores:
+		l.no.queue_free()
+	lutadores.clear()
+	for i in itens:
+		i.no.queue_free()
+	itens.clear()
+	if aviao:
+		aviao.queue_free()
+		aviao = null
+	anel.visible = false
+	eu = null
+	perto = {}
+
+
+func comecar() -> void:
+	_limpar()
+	ilha.criar(randi() % 100000)
+	palco.visible = false
+	for p in ilha.lugares_loot:
+		var r := randf()
+		var tipo: String = ["pistola", "smg", "rifle", "escopeta", "sniper"][[0, 0, 1, 1, 2, 2, 2, 3, 3, 4].pick_random()]
+		if r > 0.55:
+			tipo = ["municao", "kit", "colete", "municao", "kit"].pick_random()
+		_soltar_item(tipo, p)
+	var ang := randf() * TAU
+	aviao_de = Vector3(cos(ang), 0, sin(ang)) * 190.0 + Vector3(0, 95, 0)
+	aviao_ate = Vector3(-aviao_de.x, 95, -aviao_de.z)
+	aviao_t = 0.0
+	aviao = M.aviao()
+	add_child(aviao)
+	aviao.position = aviao_de
+	aviao.look_at(aviao_ate)
+	var nomes := NOMES.duplicate()
+	nomes.shuffle()
+	for i in TOTAL:
+		var l := Lutador.new()
+		var v: Array = VISUAIS[int(perfil.visual)] if i == 0 else VISUAIS.pick_random()
+		l.no = M.pessoa(Color(v[0]), Color(v[1]), Color(v[2]))
+		add_child(l.no)
+		l.no.visible = false
+		l.nome = "Você" if i == 0 else nomes[i - 1]
+		l.salta_em = randf_range(0.12, 0.85)
+		lutadores.append(l)
+	eu = lutadores[0]
+	centro = Vector2.ZERO
+	raio = 260.0
+	fase = 0
+	fase_t = FASES[0][0]
+	fechando = false
+	_sortear_zona()
+	mortes = 0
+	mirando = false
+	agachado = false
+	curando = 0.0
+	cam_giro = atan2(-(aviao_ate.x - aviao_de.x), -(aviao_ate.z - aviao_de.z))
+	cam_alto = -0.45
+	camera.fov = 70.0
 	rodando = true
-	hud.fechar_menu()
-	_na_mao()
-	hud.atualizar_barra()
-	_camera(1.0)
+	hud.mostrar_jogo()
+	hud.avisar("Toca em SALTAR para pular do avião")
 
 
-func pausar() -> void:
-	if not rodando:
+func _sortear_zona() -> void:
+	centro_velho = centro
+	raio_velho = raio
+	raio_novo = FASES[fase][2]
+	var folga := maxf(0.0, minf(raio, 150.0) - raio_novo)
+	centro_novo = centro + Vector2.from_angle(randf() * TAU) * randf() * folga * 0.8
+
+
+func vivos() -> int:
+	var n := 0
+	for l in lutadores:
+		if l.vivo:
+			n += 1
+	return n
+
+
+func saltar(l: Lutador) -> void:
+	if l.estado != "aviao":
 		return
-	salvar()
-	rodando = false
-	var col: VBoxContainer = hud.limpar_menu("PAUSA", "Teu mundo está salvo")
-	hud.botao(col, "CONTINUAR", Color("2f7a3a"), func():
-		rodando = true
-		hud.fechar_menu())
-	hud.botao(col, "SAIR PARA O MENU", Color("454b58"), menu_inicial)
+	l.estado = "queda"
+	l.pos = aviao.position + Vector3(0, -3, 0) if aviao else Vector3(0, 92, 0)
+	l.no.visible = true
+	l.vy = -6.0
+	if l != eu:
+		var v: Array = Ilha.VILAS.pick_random()
+		var p: Vector2 = v[0] + Vector2(randf_range(-28, 28), randf_range(-28, 28))
+		if randf() < 0.3:
+			p = Vector2(l.pos.x, l.pos.z) + Vector2(randf_range(-45, 45), randf_range(-45, 45))
+		l.destino = Vector3(p.x, 0, p.y)
 
 
-func _morrer() -> void:
-	rodando = false
-	var col: VBoxContainer = hud.limpar_menu("TU CAIU", "Dia %d  •  tuas coisas continuam contigo" % dia)
-	hud.botao(col, "REVIVER NO OUTRO DIA", Color("2f7a3a"), func():
-		_limpar_partida()
-		dia += 1
-		hora = 0.08
-		vida = 100.0
-		fome = 80.0
-		_iniciar(cama)
-		salvar()
-		hud.avisar("Bom dia! Começou o dia %d" % dia))
+func _soltar_item(tipo: String, p: Vector3, balas := -1) -> void:
+	var no := M.item(tipo)
+	add_child(no)
+	no.position = p
+	if balas < 0 and ARMAS.has(tipo):
+		balas = ARMAS[tipo].pente
+	itens.append({"tipo": tipo, "pos": p, "no": no, "balas": balas})
 
 
-func _notification(oque: int) -> void:
-	if oque == NOTIFICATION_APPLICATION_PAUSED or oque == NOTIFICATION_WM_GO_BACK_REQUEST or oque == NOTIFICATION_WM_CLOSE_REQUEST:
-		if hud and hud.mochila.visible:
-			hud.fechar_menu()
-		elif rodando and foto == "":
-			pausar()
+func _tirar_item(i: Dictionary) -> void:
+	i.no.queue_free()
+	itens.erase(i)
 
 
-# ---------- itens ----------
-
-func item_na_mao() -> String:
-	return barra[selecionado]
-
-
-func escolher(k: int) -> void:
-	selecionado = k
-	_na_mao()
-	hud.atualizar_barra()
-	if barra[k] != "":
-		hud.avisar(I.NOMES[barra[k]])
-
-
-func equipar_item(item: String) -> void:
-	var onde := barra.find(item)
-	if onde >= 0:
-		selecionado = onde
-	else:
-		var livre := barra.find("")
-		if livre >= 0:
-			selecionado = livre
-		barra[selecionado] = item
-	_na_mao()
-	hud.atualizar_barra()
-	hud.fechar_menu()
-
-
-func _na_mao() -> void:
-	var mao: Node3D = jogador.get_meta("mao")
-	for c in mao.get_children():
-		c.queue_free()
-	mao.add_child(M.na_mao(item_na_mao()))
-
-
-func ganhar(item: String, n := 1) -> void:
-	inv[item] = inv.get(item, 0) + n
-	if barra.find(item) < 0:
-		var livre := barra.find("")
-		if livre >= 0:
-			barra[livre] = item
-			if livre == selecionado:
-				_na_mao()
-	hud.atualizar_barra()
-
-
-func gastar(item: String, n := 1) -> void:
-	inv[item] = inv.get(item, 0) - n
-	if inv[item] <= 0:
-		inv.erase(item)
-		var k := barra.find(item)
-		if k >= 0:
-			barra[k] = ""
-			if k == selecionado:
-				_na_mao()
-	hud.atualizar_barra()
-
-
-func pode_criar(r: Array) -> bool:
-	for k in r[2]:
-		if inv.get(k, 0) < r[2][k]:
+# pega o que estiver no chão; arma só troca se o jogador mandar
+func _pegar(l: Lutador, i: Dictionary, trocar := false) -> bool:
+	var t: String = i.tipo
+	if ARMAS.has(t):
+		var vaga := l.armas.find("")
+		for k in 2:
+			if l.armas[k] == t:
+				l.reserva[k] += i.balas + ARMAS[t].pente
+				_tirar_item(i)
+				return true
+		if vaga < 0:
+			if not trocar:
+				return false
+			vaga = l.atual
+			_soltar_item(l.armas[vaga], l.pos + Vector3(0.6, 0.05, 0.6), l.balas[vaga])
+		l.armas[vaga] = t
+		l.balas[vaga] = i.balas
+		l.reserva[vaga] = ARMAS[t].pente * 2
+		if l.armas[l.atual] == "" or trocar:
+			l.atual = vaga
+		_empunhar(l)
+	elif t == "municao":
+		if l.armas[0] == "" and l.armas[1] == "":
 			return false
+		for k in 2:
+			if l.armas[k] != "":
+				l.reserva[k] += ARMAS[l.armas[k]].pente * 2
+	elif t == "kit":
+		if l.kits >= 3:
+			return false
+		l.kits += 1
+	elif t == "colete":
+		if l.colete >= 60.0:
+			return false
+		l.colete = 100.0
+		l.no.get_node("corpo/colete").visible = true
+	_tirar_item(i)
 	return true
 
 
-func criar(r: Array) -> void:
-	if not pode_criar(r):
+func _empunhar(l: Lutador) -> void:
+	if l.mira_arma:
+		l.mira_arma.queue_free()
+		l.mira_arma = null
+	l.recarga = 0.0
+	if l.armas[l.atual] != "":
+		l.mira_arma = M.arma(l.armas[l.atual])
+		l.no.get_node("corpo/mao").add_child(l.mira_arma)
+
+
+func escolher(k: int) -> void:
+	if eu and eu.vivo and eu.armas[k] != "" and k != eu.atual:
+		eu.atual = k
+		_empunhar(eu)
+		tocar_som("pegar", -6)
+
+
+func trocar_arma_chao() -> void:
+	if eu and not perto.is_empty() and perto in itens:
+		_pegar(eu, perto, true)
+		tocar_som("pegar")
+		perto = {}
+
+
+func recarregar(l: Lutador) -> void:
+	var k := l.atual
+	if l.armas[k] == "" or l.recarga > 0 or l.reserva[k] <= 0 or l.balas[k] >= ARMAS[l.armas[k]].pente:
 		return
-	for k in r[2]:
-		gastar(k, r[2][k])
-	ganhar(r[0], r[1])
-	som("nivel", -6.0)
-	hud.encher_mochila()
+	l.recarga = ARMAS[l.armas[k]].rec
+	if l == eu:
+		tocar_som("recarga")
 
 
-# ---------- ações ----------
-
-func pular() -> void:
-	if rodando and (no_chao or na_agua):
-		vel.y = 8.2 if no_chao else 4.0
-		no_chao = false
-		som("pulo", -8.0)
+func curar() -> void:
+	if eu and eu.vivo and eu.kits > 0 and eu.vida < 100.0 and curando <= 0.0 and eu.estado == "chao":
+		curando = 3.0
+		hud.avisar("Usando o kit médico...")
 
 
-func girar(rel: Vector2) -> void:
-	cam_giro -= rel.x * 0.006
-	cam_alto = clampf(cam_alto + rel.y * 0.005, -0.3, 1.3)
+# ---------- tiro ----------
+
+# distância em que o raio acerta o corpo (ou -1)
+func _acerta(de: Vector3, dir: Vector3, l: Lutador) -> float:
+	var base := l.pos + Vector3(0, 0.35, 0)
+	var topo := l.pos + Vector3(0, 1.75, 0)
+	var p := Geometry3D.get_closest_points_between_segments(de, de + dir * 220.0, base, topo)
+	if p[0].distance_to(p[1]) < 0.42:
+		return de.distance_to(p[0])
+	return -1.0
 
 
-func zoom(d: float) -> void:
-	cam_dist = clampf(cam_dist + d * 0.02, 3.0, 12.0)
-
-
-func _frente() -> Vector3:
-	return Vector3(sin(jogador.rotation.y), 0, cos(jogador.rotation.y))
-
-
-func _bicho_perto(alcance: float) -> Variant:
-	var melhor = null
-	var nota := 99.0
-	for b in bichos:
-		var para: Vector3 = b.no.position - jogador.position
-		if para.length() < alcance:
-			var n := para.length() - _frente().dot(para.normalized())
-			if n < nota:
-				nota = n
-				melhor = b
-	return melhor
-
-
-# bloco na frente do boneco: cabeça, pés e depois o chão
-func _bloco_na_frente() -> Variant:
-	var f := _frente()
-	var base := jogador.position
-	for dist in [0.6, 1.2, 1.8]:
-		for alt in [1.4, 0.4, -0.5]:
-			var p := Vector3i((base + f * dist + Vector3(0, alt, 0)).floor())
-			var b: int = mundo.bloco(p.x, p.y, p.z)
-			if b != I.AR and b != I.AGUA:
-				return p
-	return null
-
-
-func _virar_para(p: Vector3) -> void:
-	var para := p - jogador.position
-	if Vector2(para.x, para.z).length() > 0.2:
-		jogador.rotation.y = atan2(para.x, para.z)
-
-
-# botão USAR: ataca, come, coloca ou quebra, conforme a mão
-func usar() -> void:
-	var item := item_na_mao()
-	var b = _bicho_perto(2.6)
-	if b != null:
-		_atacar(b)
+func _atirar(l: Lutador, de: Vector3, dir: Vector3, mira: float) -> void:
+	var k := l.atual
+	if l.armas[k] == "" or l.espera > 0 or l.recarga > 0:
 		return
-	if I.COMIDA.has(item):
-		_comer(item)
-	elif I.BLOCO_DO_ITEM.has(item):
-		var f := _frente()
-		for tentativa in [Vector3(1.2, 0, -0.5), Vector3(1.2, 0, 0.4), Vector3(1.2, 0, 1.4), Vector3(2.0, 0, 0.4)]:
-			var p := Vector3i((jogador.position + f * tentativa.x + Vector3(0, tentativa.z, 0)).floor())
-			if _pode_colocar(p):
-				_colocar(p, item)
-				return
-
-
-# toque rápido na tela: coloca o bloco ou ataca onde o dedo encostou
-func tocar(tela: Vector2) -> void:
-	var item := item_na_mao()
-	var de := camera.project_ray_origin(tela)
-	var dir := camera.project_ray_normal(tela)
-	for b in bichos:
-		var meio: Vector3 = b.no.position + Vector3(0, 0.7, 0)
-		if meio.distance_to(Geometry3D.get_closest_point_to_segment(meio, de, de + dir * 30.0)) < 0.8 and meio.distance_to(jogador.position) < 4.0:
-			_virar_para(meio)
-			_atacar(b)
-			return
-	if I.COMIDA.has(item):
-		_comer(item)
+	if l.balas[k] <= 0:
+		recarregar(l)
 		return
-	var r: Array = mundo.raio_blocos(de, dir, 30.0)
-	if r.is_empty():
+	var a: Dictionary = ARMAS[l.armas[k]]
+	l.balas[k] -= 1
+	l.espera = a.cad
+	curando = 0.0 if l == eu else curando
+	var boca := l.pos + Vector3(0, 1.3, 0) + Basis(Vector3.UP, l.giro) * Vector3(0.2, 0, -0.9)
+	var longe := 0.0 if l == eu else l.pos.distance_to(eu.pos)
+	if longe < 90.0:
+		tocar_som("t_" + l.armas[k], -longe * 0.3 - (0.0 if l == eu else 4.0))
+	for n in a.n:
+		var d: Vector3 = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * a.esp * mira).normalized()
+		var fim: float = ilha.alcance(de, d, a.alc)
+		var quem: Lutador = null
+		for o in lutadores:
+			if o != l and o.vivo and o.estado != "aviao":
+				var t := _acerta(de, d, o)
+				if t >= 0.0 and t < fim:
+					fim = t
+					quem = o
+		if n == 0 or n == 3:
+			_rastro(boca, de + d * fim)
+		if quem:
+			var cabeca := (de + d * fim).y > quem.pos.y + 1.55
+			var dano: float = a.dano * (1.6 if cabeca else 1.0)
+			if l != eu:
+				dano *= [0.35, 0.55, 0.8][int(perfil.dificuldade)]
+			ferir(quem, dano, l)
+			if l == eu:
+				hud.acerto(cabeca)
+
+
+func _rastro(de: Vector3, ate: Vector3) -> void:
+	if de.distance_to(ate) < 0.5:
 		return
-	if I.BLOCO_DO_ITEM.has(item):
-		if _perto(r[1]) and _pode_colocar(r[1]):
-			_virar_para(Vector3(r[1]) + Vector3(0.5, 0, 0.5))
-			_colocar(r[1], item)
-		else:
-			hud.avisar("Chega mais perto pra colocar")
+	var m := MeshInstance3D.new()
+	var c := BoxMesh.new()
+	c.size = Vector3(0.035, 0.035, de.distance_to(ate))
+	m.mesh = c
+	m.material_override = M.mat(Color("ffe08a"), true)
+	add_child(m)
+	m.look_at_from_position((de + ate) / 2, ate, Vector3.UP if absf((ate - de).normalized().y) < 0.99 else Vector3.RIGHT)
+	get_tree().create_timer(0.05).timeout.connect(m.queue_free)
 
 
-func _perto(p: Vector3i) -> bool:
-	return (Vector3(p) + Vector3(0.5, 0.5, 0.5)).distance_to(jogador.position + Vector3(0, 1, 0)) <= ALCANCE
-
-
-func _pode_colocar(p: Vector3i) -> bool:
-	var atual: int = mundo.bloco(p.x, p.y, p.z)
-	if atual != I.AR and atual != I.AGUA:
-		return false
-	# não coloca bloco dentro do próprio boneco
-	var j := jogador.position
-	var bate := p.x + 1 > j.x - 0.3 and p.x < j.x + 0.3 and p.z + 1 > j.z - 0.3 and p.z < j.z + 0.3 and p.y + 1 > j.y and p.y < j.y + 1.7
-	return not bate or item_na_mao() == "tocha"
-
-
-func _colocar(p: Vector3i, item: String) -> void:
-	if golpe > 0:
+func ferir(l: Lutador, dano: float, de: Lutador = null) -> void:
+	if not l.vivo or not rodando:
 		return
-	golpe = 0.25
-	mundo.mudar(p, I.BLOCO_DO_ITEM[item])
-	gastar(item)
-	som("colocar")
-	if item == "cama":
-		cama = Vector3(p) + Vector3(0.5, 1.0, 0.5)
-		hud.avisar("Cama posta: tu revive aqui")
+	if l.colete > 0.0 and de:
+		var tira := minf(l.colete, dano * 0.5)
+		l.colete -= tira
+		dano -= tira
+	l.vida -= dano
+	if l == eu:
+		hud.piscar()
+		if de:
+			curando = 0.0
+	elif de:
+		l.alvo = de
+		l.reacao = minf(l.reacao, 0.4)
+	if l.vida <= 0.0:
+		_morrer(l, de)
 
 
-func _comer(item: String) -> void:
-	if golpe > 0:
-		return
-	golpe = 0.4
-	gastar(item)
-	fome = minf(fome + I.COMIDA[item], 100.0)
-	vida = minf(vida + I.COMIDA[item] * 0.4, 100.0)
-	som("comer")
+func _morrer(l: Lutador, de: Lutador) -> void:
+	var lugar := vivos()
+	l.vivo = false
+	l.vida = 0.0
+	mortes += 1
+	l.no.visible = false
+	if l.paraq:
+		l.paraq.queue_free()
+		l.paraq = null
+	for k in 2:
+		if l.armas[k] != "":
+			_soltar_item(l.armas[k], l.pos + Vector3(k - 0.5, 0.05, 0), l.balas[k])
+	if l.kits > 0:
+		_soltar_item("kit", l.pos + Vector3(0, 0.05, 0.8))
+	hud.abate(("%s eliminou %s" % [de.nome, l.nome]) if de else "%s ficou na zona" % l.nome)
+	if de == eu:
+		perfil.abates = int(perfil.abates) + 1
+		abates_partida += 1
+		tocar_som("golpe")
+	if l == eu:
+		tocar_som("ai")
+		_fim(lugar)
+	elif eu.vivo and vivos() == 1:
+		tocar_som("vitoria")
+		_fim(1)
 
 
-func _atacar(b: Dictionary) -> void:
-	if golpe > 0:
-		return
-	golpe = 0.45
-	_virar_para(b.no.position)
-	var f := I.ferramenta(item_na_mao())
-	var dano: int = 1 + (f[1] * (2 if f[0] == "espada" else 1) if f[0] != "" else 0)
-	som("golpe")
-	_lascas(b.no.position + Vector3(0, 0.7, 0), b.cor, 6)
-	b.vida -= dano
-	var para: Vector3 = b.no.position - jogador.position
-	para.y = 0
-	b.empurrao = para.normalized() * 7.0
-	b.bravo = true
-	_pulsar(b.no)
-	if b.vida <= 0:
-		bichos.erase(b)
-		var no: Node3D = b.no
-		var t := create_tween()
-		t.tween_property(no, "rotation:z", PI / 2, 0.25)
-		t.tween_property(no, "scale", Vector3.ONE * 0.05, 0.3)
-		t.tween_callback(no.queue_free)
-		mortos += 1
-		som("pegar")
-		var premio: String = {"javali": "carne", "gosma": "fruta", "sombra": "cristal"}[b.tipo]
-		ganhar(premio)
-		hud.avisar("+1 %s" % I.NOMES[premio])
+var abates_partida := 0
 
-
-func _pulsar(n: Node3D) -> void:
-	n.scale = Vector3(1.15, 0.85, 1.15)
-	create_tween().tween_property(n, "scale", Vector3.ONE, 0.2)
-
-
-func _lascas(p: Vector3, cor: Color, quantas: int) -> void:
-	for i in quantas:
-		var c := M.bloco(self, Vector3.ONE * randf_range(0.07, 0.15), p, cor)
-		var fim := p + Vector3(randf_range(-0.8, 0.8), -0.5, randf_range(-0.8, 0.8))
-		var t := create_tween()
-		t.tween_property(c, "position", (p + fim) / 2 + Vector3(0, 0.9, 0), 0.16)
-		t.tween_property(c, "position", fim, 0.22)
-		t.tween_property(c, "scale", Vector3.ONE * 0.05, 0.3)
-		t.tween_callback(c.queue_free)
-
-
-const COR_BLOCO := {"grama": Color("5c9c3a"), "terra": Color("80593a"), "areia": Color("dac88e"), "madeira": Color("8a6440"),
-	"folha": Color("3e8234"), "fruta": Color("d83050"), "tabua": Color("b88c56"), "neve": Color("eef4fa"), "carvao": Color("34323a"),
-	"ferro": Color("d8966a"), "cristal": Color("60e8e4"), "tijolo": Color("b05640")}
-
-
-# quebra o bloco aos poucos, com rachaduras
-func _quebrar(delta: float) -> void:
-	var alvo = null
-	var toque = hud.dedo_segurando()
-	var direto := false
-	if toque != null:
-		var r: Array = mundo.raio_blocos(camera.project_ray_origin(toque), camera.project_ray_normal(toque), 30.0)
-		if not r.is_empty() and _perto(r[0]):
-			alvo = r[0]
-			direto = true
-	var item := item_na_mao()
-	if alvo == null and hud.usando and not I.COMIDA.has(item) and not I.BLOCO_DO_ITEM.has(item) and _bicho_perto(2.6) == null:
-		alvo = _bloco_na_frente()
-		if alvo == null and golpe <= 0:
-			golpe = 0.45
-			som("ar", -6.0)
-	if alvo == null:
-		quebrando = 0.0
-		tem_alvo = false
-		rachadura.visible = false
-		var p = _bloco_na_frente()
-		marcador.visible = p != null
-		if p != null:
-			marcador.position = Vector3(p)
-		return
-	if not tem_alvo or alvo != alvo_bloco:
-		alvo_bloco = alvo
-		quebrando = 0.0
-		tem_alvo = true
-	marcador.visible = true
-	marcador.position = Vector3(alvo)
-	var b: int = mundo.bloco(alvo.x, alvo.y, alvo.z)
-	var dados: Array = I.BLOCOS[b]
-	var f := I.ferramenta(item)
-	var forca := 1.0
-	if dados[3] != "" and f[0] == dados[3]:
-		forca = 1.0 + f[1] * 1.5
-	elif dados[3] == "picareta":
-		forca = 0.45
-	quebrando += delta * forca / dados[2]
-	if direto:
-		_virar_para(Vector3(alvo) + Vector3(0.5, 0, 0.5))
-	batida -= delta
-	var cor: Color = COR_BLOCO.get(dados[1], Color("9aa0a8"))
-	if batida <= 0:
-		batida = 0.3
-		golpe = 0.3
-		som(dados[5])
-		_lascas(Vector3(alvo) + Vector3(0.5, 0.7, 0.5), cor, 3)
-	if quebrando < 1.0:
-		rachadura.visible = true
-		rachadura.position = Vector3(alvo)
-		rachadura.mesh = _malha_rachadura(clampi(int(quebrando * 4), 0, 3))
-		return
-	rachadura.visible = false
-	quebrando = 0.0
-	tem_alvo = false
-	var ferro_fraco: bool = (b == I.FERRO and not (f[0] == "picareta" and f[1] >= 2)) or (b == I.CRISTAL and not (f[0] == "picareta" and f[1] >= 3))
-	mundo.mudar(alvo, I.AR)
-	_encher_de_agua(alvo)
-	som("quebrar")
-	_lascas(Vector3(alvo) + Vector3(0.5, 0.5, 0.5), cor, 10)
-	if ferro_fraco:
-		hud.avisar("Precisa de picareta mais forte pra aproveitar")
-		return
-	if dados[1] != "" and not (b == I.FOLHA and randf() < 0.6):
-		ganhar(dados[1])
-		som("pegar", -6.0)
-
-
-func _encher_de_agua(p: Vector3i) -> void:
-	if p.y > Mundo.MAR:
-		return
-	for d in [Vector3i(0, 1, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
-		var v: Vector3i = p + d
-		if mundo.bloco(v.x, v.y, v.z) == I.AGUA:
-			mundo.mudar(p, I.AGUA)
-			return
+func _fim(lugar: int) -> void:
+	rodando = false
+	perfil.partidas = int(perfil.partidas) + 1
+	if lugar == 1:
+		perfil.vitorias = int(perfil.vitorias) + 1
+	salvar_perfil()
+	hud.mostrar_fim(lugar, abates_partida)
 
 
 # ---------- movimento ----------
 
-func _bate(p: Vector3, meia: float, alto: float) -> bool:
-	for x in range(floori(p.x - meia), floori(p.x + meia) + 1):
-		for z in range(floori(p.z - meia), floori(p.z + meia) + 1):
-			for y in range(floori(p.y + 0.02), floori(p.y + alto) + 1):
-				var b: int = mundo.bloco(x, y, z)
-				if b != I.AR and b != I.AGUA and b != I.TOCHA:
-					return true
-	return false
-
-
-# anda um eixo de cada vez, sem atravessar blocos; devolve [posição, bateu no chão, bateu de lado]
-func _mover(p: Vector3, v: Vector3, delta: float, meia: float, alto: float) -> Array:
-	var chao := false
-	var lado := false
-	var passos := int(maxf(1.0, ceilf(v.length() * delta / 0.3)))
-	var d := v * delta / passos
-	for i in passos:
-		for eixo in [0, 2, 1]:
-			var novo := p
-			novo[eixo] += d[eixo]
-			if _bate(novo, meia, alto):
-				if eixo == 1:
-					if d.y < 0:
-						p.y = floorf(p.y + d.y) + 1.0
-						chao = true
-					d.y = 0
-				else:
-					lado = true
-					d[eixo] = 0
-			else:
-				p = novo
-	if not chao and v.y <= 0 and _bate(p - Vector3(0, 0.06, 0), meia, alto):
-		chao = true
-	return [p, chao, lado]
-
-
-func _andar(delta: float) -> void:
-	var v: Vector2 = hud.direcao
-	var teclas := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-	if teclas != Vector2.ZERO:
-		v = teclas.normalized()
-	var meio := Vector3i((jogador.position + Vector3(0, 0.6, 0)).floor())
-	var molhado: bool = mundo.bloco(meio.x, meio.y, meio.z) == I.AGUA
-	if molhado and not na_agua:
-		som("agua")
-	na_agua = molhado
-	var andando := v.length() > 0.1
-	var mover := Vector3(v.x, 0, v.y).rotated(Vector3.UP, cam_giro) * (3.0 if na_agua else 5.0)
-	vel.x = mover.x
-	vel.z = mover.z
-	vel.y -= (6.0 if na_agua else 24.0) * delta
-	if na_agua:
-		vel.y = clampf(vel.y, -2.5, 5.0)
-		if andando or Input.is_physical_key_pressed(KEY_SPACE):
-			vel.y = maxf(vel.y, 1.2)
-	elif Input.is_physical_key_pressed(KEY_SPACE):
-		pular()
-	if andando:
-		jogador.rotation.y = lerp_angle(jogador.rotation.y, atan2(mover.x, mover.z), minf(delta * 14.0, 1.0))
-	var r := _mover(jogador.position, vel, delta, 0.3, 1.7)
-	jogador.position = r[0]
-	no_chao = r[1]
-	if no_chao:
-		vel.y = 0.0
-	# sobe sozinho um degrau de um bloco
-	if r[2] and andando and (no_chao or na_agua):
-		var acima := jogador.position + mover.normalized() * 0.4 + Vector3(0, 1.05, 0)
-		if not _bate(acima, 0.3, 1.7):
-			vel.y = 7.6
-	_animar(delta, v.length() if andando else 0.0)
-
-
-func _animar(delta: float, ritmo: float) -> void:
-	var antes := int(passo / PI)
-	if ritmo > 0:
-		passo += delta * 11.0 * ritmo
-		if int(passo / PI) != antes and no_chao:
-			som("passo", -6.0)
-	var t := Time.get_ticks_msec() * 0.002
-	var pernas: Array = jogador.get_meta("pernas")
-	var joelhos: Array = jogador.get_meta("joelhos")
-	var bracos: Array = jogador.get_meta("bracos")
-	var cotos: Array = jogador.get_meta("cotovelos")
-	for i in 2:
-		var fase := passo + i * PI
-		var perna := sin(fase) * 0.75 * ritmo
-		var joelho := maxf(0.0, -cos(fase)) * 1.1 * ritmo
-		var braco := -sin(fase) * 0.65 * ritmo + sin(t + i) * 0.04
-		var coto := -0.25 - 0.4 * ritmo
-		if not no_chao and not na_agua:
-			perna = [-0.5, 0.25][i]
-			joelho = [0.8, 0.3][i]
-			braco = -0.5
-		pernas[i].rotation.x = lerp_angle(pernas[i].rotation.x, perna, minf(delta * 18.0, 1.0))
-		joelhos[i].rotation.x = lerp_angle(joelhos[i].rotation.x, joelho, minf(delta * 18.0, 1.0))
-		bracos[i].rotation.x = lerp_angle(bracos[i].rotation.x, braco, minf(delta * 18.0, 1.0))
-		bracos[i].rotation.z = (-0.08 if i == 0 else 0.08)
-		cotos[i].rotation.x = lerp_angle(cotos[i].rotation.x, coto, minf(delta * 18.0, 1.0))
-	if golpe > 0:  # golpe: levanta e desce o braço direito
-		var k := 1.0 - clampf(golpe / 0.45, 0.0, 1.0)
-		bracos[1].rotation.x = -2.5 + 2.2 * smoothstep(0.25, 0.75, k)
-		cotos[1].rotation.x = -0.9 + 0.7 * smoothstep(0.25, 0.75, k)
-
-
-# ---------- bichos ----------
-
-func _chao_em(x: float, z: float, perto_y: float) -> float:
-	for y in range(mini(int(perto_y) + 6, Mundo.ALTO - 3), 1, -1):
-		var b: int = mundo.bloco(floori(x), y - 1, floori(z))
-		if b != I.AR and b != I.AGUA and b != I.FOLHA and mundo.bloco(floori(x), y, floori(z)) == I.AR and mundo.bloco(floori(x), y + 1, floori(z)) == I.AR:
-			return y
-	return -1.0
-
-
-func nascer(tipo: String, dist := 0.0) -> bool:
-	for tentativa in 20:
-		var a := randf() * TAU
-		var p := jogador.position + Vector3(cos(a), 0, sin(a)) * (dist if dist > 0 else randf_range(20.0, 34.0))
-		if not mundo.carregado(floori(p.x), floori(p.z)):
-			continue
-		p.y = _chao_em(p.x, p.z, jogador.position.y)
-		if p.y < 0 or _perto_de_luz(p):
-			continue
-		var no: Node3D = M.javali() if tipo == "javali" else (M.gosma() if tipo == "gosma" else M.sombra())
-		no.position = p
-		add_child(no)
-		var d = {"javali": [5, 2.6, 7.0, Color("9a3a30")], "gosma": [4, 2.0, 6.0, Color("6cd048")], "sombra": [7, 3.0, 11.0, Color("8a50c8")]}[tipo]
-		bichos.append({"no": no, "tipo": tipo, "vida": d[0], "rapidez": d[1], "dano": d[2], "cor": d[3], "vy": 0.0, "espera": 1.0,
-			"empurrao": Vector3.ZERO, "bravo": tipo != "javali", "rumo": Vector3.FORWARD, "troca": 0.0, "fase": randf() * TAU})
-		return true
-	return false
-
-
-func _perto_de_luz(p: Vector3) -> bool:
-	for pos in mundo.luzes:
-		if Vector3(pos).distance_to(p) < 9.0:
-			return true
-	return false
-
-
-func _bichos(delta: float, noite: float) -> void:
-	proximo_bicho -= delta
-	if proximo_bicho <= 0:
-		var escuro := noite > 0.5
-		if bichos.size() < (6 if escuro else 2):
-			var tipo: String = ["sombra", "sombra", "gosma"].pick_random() if escuro else ["javali", "javali", "gosma"].pick_random()
-			if nascer(tipo):
-				som({"javali": "javali", "gosma": "gosma", "sombra": "sombra"}[tipo], -10.0)
-		proximo_bicho = randf_range(9.0, 16.0) if escuro else randf_range(45.0, 80.0)
-	for b in bichos.duplicate():
-		var no: Node3D = b.no
-		var para: Vector3 = jogador.position - no.position
-		var dist := Vector2(para.x, para.z).length()
-		b.fase += delta * 7.0
-		b.troca -= delta
-		var segue: bool = b.bravo and dist < 18.0
-		if segue:
-			b.rumo = Vector3(para.x, 0, para.z).normalized()
-		elif b.troca <= 0:  # passeia
-			b.troca = randf_range(2.0, 5.0)
-			b.rumo = Vector3.ZERO if randf() < 0.35 else Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
-		var v: Vector3 = b.rumo * b.rapidez * (1.0 if segue else 0.4)
-		if segue and dist < 1.0:
-			v = Vector3.ZERO
-		v += b.empurrao
-		b.empurrao = b.empurrao.move_toward(Vector3.ZERO, delta * 30.0)
-		b.vy -= 22.0 * delta
-		var meio := Vector3i((no.position + Vector3(0, 0.4, 0)).floor())
-		if mundo.bloco(meio.x, meio.y, meio.z) == I.AGUA:
-			b.vy = 1.5
-		v.y = b.vy
-		var r := _mover(no.position, v, delta, 0.35, 1.0)
-		no.position = r[0]
-		if r[1]:
-			b.vy = 0.0
-			if b.tipo == "gosma" and b.rumo != Vector3.ZERO:
-				b.vy = 6.0
-		if r[2] and (r[1] or b.tipo == "sombra"):  # pula o degrau em vez de ficar preso
-			b.vy = 7.5
-		if b.rumo != Vector3.ZERO:
-			no.rotation.y = lerp_angle(no.rotation.y, atan2(b.rumo.x, b.rumo.z), minf(delta * 7.0, 1.0))
-		if b.tipo == "javali":
-			var pernas: Array = no.get_meta("pernas")
-			for i in 4:
-				pernas[i].rotation.x = sin(b.fase * 1.5 + i * PI) * (0.7 if b.rumo != Vector3.ZERO else 0.0)
+func _mover(l: Lutador, passo: Vector3, delta: float, pular := false) -> bool:
+	var bateu := false
+	for eixo in [Vector3(passo.x, 0, 0), Vector3(0, 0, passo.z)]:
+		var p: Vector3 = l.pos + eixo
+		if absf(p.x) > Ilha.LADO / 2 - 2 or absf(p.z) > Ilha.LADO / 2 - 2 or ilha.altura(p.x, p.z) < -0.6:
+			bateu = true
+		elif ilha.bloqueado(p, 0.32) and not ilha.bloqueado(l.pos, 0.32):
+			bateu = true
 		else:
-			var corpo: Node3D = no.get_meta("corpo")
-			if b.tipo == "sombra":
-				corpo.position.y = 0.15 + sin(b.fase * 0.5) * 0.15
+			l.pos = p
+	var chao: float = maxf(ilha.altura(l.pos.x, l.pos.z), -0.5)
+	var no_chao := l.pos.y <= chao + 0.05
+	if pular and no_chao:
+		l.vy = 6.2
+	l.vy -= 18.0 * delta
+	l.pos.y += l.vy * delta
+	if l.pos.y <= chao:
+		l.pos.y = chao
+		l.vy = 0.0
+	return bateu
+
+
+func _cair(l: Lutador, para: Vector3, delta: float) -> void:
+	var chao: float = maxf(ilha.altura(l.pos.x, l.pos.z), 0.0)
+	var altura := l.pos.y - chao
+	if l.estado == "queda" and altura < 38.0:
+		l.estado = "paraquedas"
+		l.paraq = M.paraquedas()
+		l.no.add_child(l.paraq)
+	var vel := 17.0 if l.estado == "queda" else 9.0
+	l.pos += para * vel * delta
+	l.vy = -24.0 if l.estado == "queda" else -8.0
+	l.pos.y += l.vy * delta
+	if l.pos.y <= chao:
+		l.pos.y = chao
+		l.vy = 0.0
+		l.estado = "chao"
+		if l.paraq:
+			l.paraq.queue_free()
+			l.paraq = null
+		# nunca pousa preso dentro de parede ou tronco
+		var r := 1.0
+		var base := l.pos
+		while ilha.bloqueado(l.pos, 0.35) and r < 12.0:
+			l.pos = base + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
+			l.pos.y = maxf(ilha.altura(l.pos.x, l.pos.z), 0.0)
+			r += 0.3
+
+
+func _animar(l: Lutador, delta: float, agacha := false) -> void:
+	var no := l.no
+	no.position = l.pos
+	no.rotation.y = l.giro
+	var bal := 0.0
+	if l.andou > 0.01:
+		l.passo += delta * 10.0
+		bal = sin(l.passo) * 0.8
+	l.andou = 0.0
+	var no_ar := l.estado == "queda"
+	no.get_node("perna0").rotation.x = -0.5 if no_ar else bal
+	no.get_node("perna2").rotation.x = 0.3 if no_ar else -bal
+	no.get_node("corpo").position.y = -0.35 if agacha else absf(bal) * 0.04
+	var armado: bool = l.armas[l.atual] != ""
+	for i in [0, 2]:
+		var b: Node3D = no.get_node("corpo/braco%d" % i)
+		if l.estado != "chao":
+			b.rotation_degrees = Vector3(0, 0, -75 if i == 0 else 75)
+		elif armado:
+			b.rotation_degrees = Vector3(78, -32 if i == 0 else 8, 0)
+		else:
+			b.rotation = Vector3(-bal if i == 0 else bal, 0, 0)
+
+
+func _fora_da_zona(p: Vector3) -> bool:
+	return Vector2(p.x, p.z).distance_to(centro) > raio
+
+
+# ---------- bots ----------
+
+func _ve(l: Lutador, o: Lutador) -> bool:
+	var de := l.pos + Vector3(0, 1.5, 0)
+	var ate := o.pos + Vector3(0, 1.2, 0)
+	var d := de.distance_to(ate)
+	return ilha.alcance(de, (ate - de) / d, d) >= d - 0.6
+
+
+func _bot(l: Lutador, delta: float) -> void:
+	if l.estado == "aviao":
+		if aviao_t >= l.salta_em:
+			saltar(l)
+		return
+	if l.estado != "chao":
+		var v := Vector3(l.destino.x - l.pos.x, 0, l.destino.z - l.pos.z)
+		if v.length() > 2.0:
+			v = v.normalized()
+			l.giro = atan2(-v.x, -v.z)
+		_cair(l, v.limit_length(1.0), delta)
+		return
+	var armado: bool = l.armas[l.atual] != ""
+	l.pensar -= delta
+	if l.pensar <= 0.0:
+		l.pensar = randf_range(0.5, 0.9)
+		_bot_decide(l, armado)
+	var andar := Vector3.ZERO
+	var brigando := armado and l.alvo != null and l.alvo.vivo and l.alvo.estado != "aviao"
+	if brigando:
+		var v := l.alvo.pos - l.pos
+		var d := v.length()
+		l.giro = lerp_angle(l.giro, atan2(-v.x, -v.z), delta * 8.0)
+		andar = Basis(Vector3.UP, l.giro) * Vector3(l.lado, 0, -1.0 if d > 22.0 else (0.6 if d < 6.0 else 0.0))
+		l.reacao -= delta
+		if l.reacao <= 0.0 and d < ARMAS[l.armas[l.atual]].alc:
+			var de := l.pos + Vector3(0, 1.45, 0)
+			_atirar(l, de, (l.alvo.pos + Vector3(0, 1.05, 0) - de).normalized(), 1.0 + [3.2, 2.0, 1.1][int(perfil.dificuldade)])
+			if not ARMAS[l.armas[l.atual]].auto:
+				l.espera += randf_range(0.15, 0.6)
+			elif randf() < 0.04:
+				l.espera += randf_range(0.4, 1.0)
+	else:
+		var v := Vector3(l.destino.x - l.pos.x, 0, l.destino.z - l.pos.z)
+		if v.length() > 1.0:
+			andar = v.normalized()
+			if l.desvio > 0.0:
+				l.desvio -= delta
+				andar = andar.rotated(Vector3.UP, 1.5 * l.lado)
+			l.giro = lerp_angle(l.giro, atan2(-andar.x, -andar.z), delta * 10.0)
+	if andar.length() > 0.1:
+		andar = andar.normalized()
+		l.andou = 1.0
+		if _mover(l, andar * (3.0 if brigando else 5.0) * delta, delta):
+			l.desvio = 0.7
+			if randf() < 0.05:
+				l.lado = -l.lado
+	else:
+		_mover(l, Vector3.ZERO, delta)
+
+
+func _bot_decide(l: Lutador, armado: bool) -> void:
+	if l.armas[l.atual] != "" and l.balas[l.atual] == 0:
+		recarregar(l)
+		if l.reserva[l.atual] == 0:
+			l.reserva[l.atual] = ARMAS[l.armas[l.atual]].pente
+	if l.vida < 50.0 and l.kits > 0 and (l.alvo == null or randf() < 0.2):
+		l.kits -= 1
+		l.vida = minf(100.0, l.vida + 60.0)
+	l.lado = [-1.0, 1.0].pick_random()
+	# inimigo mais perto que ele enxerga
+	var achou: Lutador = null
+	var melhor: float = [30.0, 40.0, 55.0][int(perfil.dificuldade)]
+	for o in lutadores:
+		if o != l and o.vivo and o.estado == "chao":
+			var d := l.pos.distance_to(o.pos)
+			if d < melhor and _ve(l, o):
+				melhor = d
+				achou = o
+	if achou != l.alvo:
+		l.reacao = randf_range(0.5, 1.3)
+	l.alvo = achou
+	if _fora_da_zona(l.pos) or Vector2(l.pos.x, l.pos.z).distance_to(centro_novo) > raio_novo + 20.0 and fechando:
+		var p := centro_novo + Vector2.from_angle(randf() * TAU) * randf() * raio_novo * 0.7
+		l.destino = Vector3(p.x, 0, p.y)
+		return
+	var item := {}
+	var dist := 45.0 if not armado else 18.0
+	for i in itens:
+		if not armado and not ARMAS.has(i.tipo):
+			continue
+		if armado and ARMAS.has(i.tipo) and l.armas.find("") < 0:
+			continue
+		if i.tipo == "kit" and l.kits >= 3 or i.tipo == "colete" and l.colete >= 60.0:
+			continue
+		var d := l.pos.distance_to(i.pos)
+		if d < dist:
+			dist = d
+			item = i
+	if not item.is_empty():
+		l.destino = item.pos
+		if dist < 2.2:
+			_pegar(l, item)
+	elif l.pos.distance_to(Vector3(l.destino.x, l.pos.y, l.destino.z)) < 3.0 or randf() < 0.05:
+		var p := Vector2(l.pos.x, l.pos.z) + Vector2.from_angle(randf() * TAU) * randf_range(10, 45)
+		p = centro + (p - centro).limit_length(raio * 0.8)
+		l.destino = Vector3(p.x, 0, p.y)
+
+
+# ---------- jogador ----------
+
+func _jogador(delta: float) -> void:
+	var j: Vector2 = hud.direcao
+	if OS.has_feature("pc"):
+		var t := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		if t != Vector2.ZERO:
+			j = t
+	var frente := Basis(Vector3.UP, cam_giro)
+	var mov := frente * Vector3(j.x, 0, j.y)
+	if eu.estado == "aviao":
+		if aviao_t > 0.88:
+			saltar(eu)
+		return
+	if eu.estado != "chao":
+		eu.giro = cam_giro
+		_cair(eu, mov, delta)
+		return
+	var vel := 2.8 if agachado else (3.4 if mirando or hud.atirando else 6.0)
+	if curando > 0.0:
+		vel = 2.0
+		curando -= delta
+		if curando <= 0.0 and eu.kits > 0:
+			eu.kits -= 1
+			eu.vida = minf(100.0, eu.vida + 60.0)
+			tocar_som("comer")
+	eu.andou = mov.length()
+	var antes := eu.passo
+	_mover(eu, mov * vel * delta, delta, hud.pulou)
+	if hud.pulou:
+		tocar_som("pulo", -8)
+	hud.pulou = false
+	if eu.andou > 0.3 and int(antes / PI) != int(eu.passo / PI):
+		tocar_som("passo", -14)
+	# o corpo olha para a mira quando atira; senão, para onde anda
+	if hud.atirando or mirando:
+		eu.giro = cam_giro
+	elif mov.length() > 0.1:
+		eu.giro = lerp_angle(eu.giro, atan2(-mov.x, -mov.z), delta * 12.0)
+	if hud.atirando:
+		if eu.armas[eu.atual] == "":
+			hud.avisar("Sem arma! Procura nas casas")
+		else:
+			var dir := -camera.global_basis.z
+			var de := camera.global_position + dir * camera.global_position.distance_to(eu.pos + Vector3(0, 1.5, 0))
+			# ajuda de mira: puxa o tiro para quem está quase na mira
+			var perto_mira := 0.08
+			for o in lutadores:
+				if o != eu and o.vivo and o.estado != "aviao":
+					var v := (o.pos + Vector3(0, 1.15, 0) - de)
+					var ang := dir.angle_to(v)
+					if ang < perto_mira and v.length() < 80.0:
+						perto_mira = ang
+						dir = v.normalized()
+			_atirar(eu, de, dir, 0.45 if mirando else (0.7 if agachado else 1.0))
+			if not ARMAS[eu.armas[eu.atual]].auto:
+				hud.atirando = false
+	# itens ao redor
+	perto = {}
+	for i in itens.duplicate():
+		if eu.pos.distance_to(i.pos) < 1.7:
+			if _pegar(eu, i):
+				tocar_som("pegar", -4)
+			elif ARMAS.has(i.tipo):
+				perto = i
+
+
+func _zona(delta: float) -> void:
+	if fase < FASES.size():
+		fase_t -= delta
+		if fechando:
+			var k := clampf(1.0 - fase_t / FASES[fase][1], 0.0, 1.0)
+			centro = centro_velho.lerp(centro_novo, k)
+			raio = lerpf(raio_velho, raio_novo, k)
+		if fase_t <= 0.0:
+			if not fechando:
+				fechando = true
+				fase_t = FASES[fase][1]
+				centro_velho = centro
+				raio_velho = raio
+				hud.avisar("A zona está fechando!")
 			else:
-				var aperta: float = 1.0 if r[1] else 0.0
-				corpo.scale = corpo.scale.lerp(Vector3(1.0 + 0.15 * aperta, 1.0 - 0.18 * aperta + 0.18 * (1.0 - aperta), 1.0 + 0.15 * aperta), minf(delta * 10.0, 1.0))
-		b.espera -= delta
-		if b.bravo and dist < 1.4 and absf(para.y) < 1.6 and b.espera <= 0:
-			vida -= b.dano
-			b.espera = 1.5
-			som("ai")
-			hud.piscar_dano()
-			_pulsar(jogador)
-		# longe demais, ou sombra que viu o sol: some
-		if dist > 55.0 or (b.tipo == "sombra" and noite < 0.2 and hora < 0.5):
-			no.queue_free()
-			bichos.erase(b)
-
-
-func _passaros(delta: float, noite: float) -> void:
-	if passaros.size() < 4 and noite < 0.3:
-		var no := M.passaro()
-		add_child(no)
-		passaros.append({"no": no, "ang": randf() * TAU, "raio": randf_range(8.0, 22.0), "alt": randf_range(7.0, 12.0),
-			"centro": jogador.position, "fase": randf() * TAU})
-	for p in passaros.duplicate():
-		p.fase += delta * 9.0
-		p.ang += delta * 3.0 / p.raio
-		p.centro = p.centro.lerp(jogador.position, delta * 0.1)
-		var no: Node3D = p.no
-		no.position = p.centro + Vector3(cos(p.ang) * p.raio, p.alt, sin(p.ang) * p.raio)
-		no.rotation.y = -p.ang
-		var asas: Array = no.get_meta("asas")
-		asas[0].rotation.z = sin(p.fase) * 0.6
-		asas[1].rotation.z = -sin(p.fase) * 0.6
-		if noite > 0.5:
-			no.queue_free()
-			passaros.erase(p)
-
-
-# ---------- laço ----------
-
-func _noite() -> float:
-	return smoothstep(0.60, 0.70, hora) * (1.0 - smoothstep(0.93, 1.0, hora))
-
-
-func _hora() -> void:
-	var n := _noite()
-	var tarde := smoothstep(0.48, 0.6, hora) * (1.0 - smoothstep(0.64, 0.72, hora))
-	var alto := Color("2f79d8").lerp(Color("060b24"), n).lerp(Color("55549c"), tarde * 0.6)
-	var baixo := Color("b8e0f8").lerp(Color("172446"), n).lerp(Color("ff9c58"), tarde)
-	# dentro de caverna fica escuro
-	var p := Vector3i(jogador.position.floor())
-	var fundo := clampf((mundo.altura(p.x, p.z) - jogador.position.y - 2.0) / 5.0, 0.0, 1.0)
-	baixo = baixo.lerp(Color("07090d"), fundo)
-	ceu.sky_top_color = alto
-	ceu.sky_horizon_color = baixo
-	ceu.ground_horizon_color = baixo
-	ceu.ground_bottom_color = baixo.darkened(0.4)
-	ambiente.fog_light_color = baixo
-	ambiente.ambient_light_color = Color("c8d8ee").lerp(Color("4c60a8"), n)
-	ambiente.ambient_light_energy = lerpf(lerpf(0.55, 0.5, n), 0.4, fundo)
-	sol.light_color = Color("fff0d4").lerp(Color("ffac68"), tarde).lerp(Color("8ca4ff"), n)
-	sol.light_energy = lerpf(0.9, 0.22, n) * (1.0 - fundo)
-	sol.rotation_degrees = Vector3(-55 + tarde * 30, -35 + hora * 70, 0)
-	var tocha := item_na_mao() == "tocha" if rodando else false
-	lanterna.light_energy = 2.2 if tocha else fundo * 1.2
-	lanterna.omni_range = 11.0 if tocha else 8.0
-
-
-# até onde a câmera pode ir sem entrar num bloco (folha, vidro e tocha não contam)
-func _livre(olhar: Vector3, atras: Vector3) -> float:
-	var livre := cam_dist
-	var t := 0.2
-	while t < cam_dist + 0.3:
-		var p := Vector3i((olhar + atras * t).floor())
-		var b: int = mundo.bloco(p.x, p.y, p.z)
-		if b != I.AR and b != I.AGUA and b != I.FOLHA and b != I.FOLHA_FRUTA and b != I.VIDRO and b != I.TOCHA:
-			livre = maxf(t - 0.3, 0.8)
-			break
-		t += 0.15
-	# a câmera passa pela copa, mas não para dentro das folhas
-	while livre > 0.8:
-		var q := Vector3i((olhar + atras * livre).floor())
-		var f: int = mundo.bloco(q.x, q.y, q.z)
-		if f != I.FOLHA and f != I.FOLHA_FRUTA:
-			break
-		livre -= 0.2
-	return livre
+				fechando = false
+				fase += 1
+				if fase < FASES.size():
+					fase_t = FASES[fase][0]
+					_sortear_zona()
+	anel.visible = true
+	anel.position = Vector3(centro.x, 30, centro.y)
+	anel.scale = Vector3(raio, 80, raio)
+	var dano: float = FASES[mini(fase, FASES.size() - 1)][3]
+	for l in lutadores:
+		if l.vivo and l.estado == "chao" and _fora_da_zona(l.pos):
+			ferir(l, dano * delta)
+			if not rodando:
+				return
 
 
 func _camera(k: float) -> void:
-	var olhar := jogador.position + Vector3(0, 1.7, 0)
-	var melhor := Vector3.ZERO
-	var melhor_dist := 0.0
-	# se o barranco atrapalha, a câmera sobe em vez de colar no boneco
-	for extra in [0.0, 0.25, 0.5, 0.8]:
-		var alto := minf(cam_alto + extra, 1.35)
-		var atras := Vector3(sin(cam_giro) * cos(alto), sin(alto), cos(cam_giro) * cos(alto))
-		var d := _livre(olhar, atras)
-		if d > melhor_dist + 0.4:
-			melhor = atras
-			melhor_dist = d
-		if d >= minf(4.0, cam_dist):
-			break
-	camera.position = camera.position.lerp(olhar + melhor * melhor_dist, k)
-	camera.look_at(olhar)
+	if eu.estado == "aviao":
+		var b := Basis.from_euler(Vector3(cam_alto, cam_giro, 0))
+		camera.position = aviao.position + b * Vector3(0, 0, 24)
+		camera.look_at(aviao.position)
+		return
+	var b := Basis.from_euler(Vector3(cam_alto, cam_giro, 0))
+	var olho := eu.pos + Vector3(0, 1.45 if agachado else 1.85, 0)
+	var desl := Vector3(0.55, 0.25, 2.1 if mirando else 3.8)
+	if eu.estado != "chao":
+		desl = Vector3(0, 1.0, 9.0)
+	var ate := olho + b * desl
+	var v := ate - olho
+	var d := v.length()
+	var livre: float = ilha.alcance(olho, v / d, d)
+	if livre < d:
+		ate = olho + v / d * maxf(livre - 0.25, 0.4)
+	camera.position = ate
+	camera.rotation = Vector3(cam_alto, cam_giro, 0)
+	var sniper: bool = eu.armas[eu.atual] == "sniper"
+	camera.fov = lerpf(camera.fov, (24.0 if sniper else 48.0) if mirando else 70.0, k)
+
+
+func olhar(rel: Vector2) -> void:
+	var s := 0.0035 if mirando else 0.0062
+	cam_giro -= rel.x * s
+	cam_alto = clampf(cam_alto - rel.y * s, -1.25, 0.6)
 
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
-	mundo.atualizar(jogador.position)
-	nuvens.position = Vector3(jogador.position.x + fmod(Time.get_ticks_msec() * 0.0006, 60.0) - 30.0, 0, jogador.position.z)
-	_clima(_noite() > 0.5)
-	_hora()
+	if palco.visible:
+		if boneco_lobby:
+			boneco_lobby.rotation.y = PI + 0.25 + sin(Time.get_ticks_msec() * 0.0005) * 0.3
+			boneco_lobby.get_node("corpo").position.y = sin(Time.get_ticks_msec() * 0.002) * 0.015
+		return
+	if not rodando or not eu:
+		return
+	if aviao:
+		aviao_t += delta / 24.0
+		aviao.position = aviao_de.lerp(aviao_ate, aviao_t)
+		if aviao_t >= 1.0:
+			aviao.queue_free()
+			aviao = null
+			for l in lutadores:
+				saltar(l)
+	_jogador(delta)
+	for l in lutadores:
+		if not rodando:
+			break
+		l.espera -= delta
+		if l.recarga > 0.0:
+			l.recarga -= delta
+			if l.recarga <= 0.0:
+				var k := l.atual
+				var falta: int = mini(ARMAS[l.armas[k]].pente - l.balas[k], l.reserva[k])
+				l.balas[k] += falta
+				l.reserva[k] -= falta
+		if not l.vivo or l.estado == "aviao":
+			continue
+		if l != eu:
+			_bot(l, delta)
+		_animar(l, delta, l == eu and agachado)
+		if l != eu:
+			l.no.visible = l.vivo and l.pos.distance_to(eu.pos) < 170.0
 	if not rodando:
 		return
-	if hud.mochila.visible:
-		return
-	var escuro_antes := _noite() > 0.5
-	hora += delta / DIA
-	if hora >= 1.0:
-		hora -= 1.0
-		dia += 1
-		som("nivel")
-		hud.avisar("Amanheceu! Dia %d" % dia)
-	var noite := _noite()
-	if noite > 0.5 and not escuro_antes:
-		hud.avisar("Anoiteceu. Acende tochas!")
-		som("sombra")
-		proximo_bicho = 6.0
-
-	golpe = maxf(golpe - delta, 0.0)
-	_andar(delta)
-	_quebrar(delta)
-	if hud.usando and golpe <= 0:
-		var b = _bicho_perto(2.6)
-		if b != null:
-			_atacar(b)
-	_bichos(delta, noite)
-	_passaros(delta, noite)
-
-	fome = maxf(fome - delta * 0.22, 0.0)
-	if fome <= 0:
-		vida -= delta * 1.5
-	elif fome > 50 and vida > 0:
-		vida = minf(vida + delta * 1.2, 100.0)
-	if jogador.position.y < -5:
-		jogador.position = cama
-	tempo_salvar -= delta
-	if tempo_salvar <= 0:
-		tempo_salvar = 20.0
-		salvar()
-
-	hud.barra_vida.value = vida
-	hud.barra_fome.value = fome
-	hud.rotulo_dia.text = "%s  •  Dia %d  •  %s" % [nome_mundo, dia, "Noite" if noite > 0.5 else ("Fim de tarde" if hora > 0.5 else "Manhã" if hora < 0.3 else "Tarde")]
-	var item := item_na_mao()
-	hud.rotulo_usar.text = "COMER" if I.COMIDA.has(item) else ("COLOCAR" if I.BLOCO_DO_ITEM.has(item) else ("ATACAR" if _bicho_perto(2.6) != null else "USAR"))
-	_camera(minf(delta * 14.0, 1.0))
-	if vida <= 0:
-		_morrer()
+	for l in lutadores:  # bots ainda no avião também saltam
+		if l != eu and l.vivo and l.estado == "aviao":
+			_bot(l, delta)
+	_zona(delta)
+	_camera(minf(1.0, delta * 10.0))
 
 
-# ---------- atualização ----------
+func _notification(que: int) -> void:
+	if que == NOTIFICATION_APPLICATION_PAUSED and hud and rodando:
+		hud.pausar()
+	elif que == NOTIFICATION_WM_GO_BACK_REQUEST and hud:
+		if rodando:
+			hud.pausar()
+
 
 func _procurar_atualizacao() -> void:
 	if Versao.CODIGO == 0:
@@ -1213,113 +949,85 @@ func _procurar_atualizacao() -> void:
 		var v = JSON.parse_string(corpo.get_string_from_utf8())
 		if v is Dictionary and int(v.get("versionCode", 0)) > Versao.CODIGO and str(v.get("url", "")).begins_with(REPO):
 			link_novo = v["url"]
-			if not rodando:
-				menu_inicial())
+			if palco.visible:
+				hud.mostrar_lobby())
 	req.request(REPO + "releases/latest/download/version.json")
 
 
-# ---------- capturas para teste ----------
+# ---------- teste automático ----------
 
 func _tirar(nome: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for i in 3:
+		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(foto + "/" + nome + ".png")
+	RenderingServer.render_loop_enabled = false
 
 
 func _esperar(s: float) -> void:
-	RenderingServer.render_loop_enabled = false  # só no teste: desenha apenas perto da captura
+	RenderingServer.render_loop_enabled = false
 	await get_tree().create_timer(s).timeout
-	RenderingServer.render_loop_enabled = true
-	for i in 4:
-		await get_tree().process_frame
 
 
 func _fotografar() -> void:
 	DirAccess.make_dir_recursive_absolute(foto)
-	await _esperar(5.0)
-	await _tirar("1-menu")
-	menu_criar()
-	await _esperar(0.5)
-	await _tirar("2-criar")
-	seed(5)
-	criar_mundo("Teste", 0)
-	var caminho := arquivo
-	await _esperar(6.0)
-	await _tirar("3-jogo")
-	# cavar na frente
-	var antes := 0
-	for c in mundo.mudancas.values():
-		antes += c.size()
-	escolher(1)
-	jogador.rotation.y = PI
-	hud.usando = true
-	await _esperar(5.0)
-	hud.usando = false
-	var depois := 0
-	for c in mundo.mudancas.values():
-		depois += c.size()
-	print("CAVOU=", depois - antes, " INV=", inv)
-	await _tirar("4-cavou")
-	# construir uma parede de tijolos
-	ganhar("tijolo", 30)
-	equipar_item("tijolo")
-	var base := Vector3i(jogador.position.floor())
-	var colocados := 0
-	for x in range(-2, 3):
-		for y in range(0, 3):
-			var p := base + Vector3i(x, y, 3)
-			if _pode_colocar(p):
-				mundo.mudar(p, I.TIJOLO)
-				colocados += 1
-	print("PAREDE=", colocados)
-	cam_giro = PI
-	jogador.rotation.y = 0
+	seed(11)
 	await _esperar(1.0)
-	await _tirar("5-parede")
-	ganhar("madeira", 10)
-	ganhar("pedra", 10)
-	ganhar("carvao", 3)
-	hud.abrir_mochila()
-	await _esperar(0.5)
-	await _tirar("6-mochila")
-	criar(I.RECEITAS[0])
-	hud.fechar_menu()
-	hora = 0.75
-	escolher(maxi(barra.find("tocha"), 0))
-	for t in ["sombra", "gosma", "javali"]:
-		nascer(t, 4.0)
-	await _esperar(1.5)
-	await _tirar("7-noite")
-	for b in bichos:
-		b.no.queue_free()
-	bichos.clear()
-	# viaja longe para testar o mundo infinito e o mar
-	hora = 0.2
-	var longe := _lugar_seguro(400, -300)
-	for x in range(400, 900, 8):
-		if mundo.altura(x, -300) < Mundo.MAR - 2 and mundo.altura(x - 14, -300) > Mundo.MAR:
-			longe = Vector3(x - 14 + 0.5, mundo.altura(x - 14, -300) + 1.0, -300 + 0.5)
-			break
-	jogador.position = longe
-	mundo.preparar(longe)
-	cam_giro = -PI / 2
-	cam_alto = 0.55
-	cam_dist = 10.0
-	await _esperar(7.0)
-	await _tirar("8-longe")
-	salvar()
-	var n := 0
-	for c in mundo.mudancas.values():
-		n += c.size()
-	var inventario := str(inv)
-	abrir_mundo(caminho)
-	var m := 0
-	for c in mundo.mudancas.values():
-		m += c.size()
-	print("SALVOU blocos=%d/%d inv_igual=%s" % [m, n, str(inv) == inventario])
-	vida = 0
+	await _tirar("1-lobby")
+	comecar()
+	await _esperar(5.0)
+	await _tirar("2-aviao")
+	saltar(eu)
 	await _esperar(1.0)
-	await _tirar("9-caiu")
-	DirAccess.remove_absolute(caminho)
+	await _tirar("3-queda")
+	while eu.estado != "chao":
+		await _esperar(1.0)
+	_soltar_item("rifle", eu.pos)
+	await _esperar(1.0)
+	var o: Lutador = lutadores[1]
+	o.estado = "chao"
+	o.no.visible = true
+	o.pos = eu.pos + Basis(Vector3.UP, cam_giro) * Vector3(0, 0, -9)
+	o.pos.y = ilha.altura(o.pos.x, o.pos.z)
+	o.destino = o.pos
+	o.pensar = 99.0
+	cam_alto = -0.1
+	await _esperar(0.3)
+	# mira de verdade no alvo, como o jogador faria
+	for i in 4:
+		var v := o.pos + Vector3(0, 1.1, 0) - camera.global_position
+		cam_giro = atan2(-v.x, -v.z)
+		cam_alto = atan2(v.y, Vector2(v.x, v.z).length())
+		await _esperar(0.3)
+	await _tirar("4-chao")
+	eu.vida = 100000.0
+	var antes: int = eu.balas[0]
+	hud.atirando = true
+	await _esperar(0.5)
+	await _tirar("5-tiro")
+	hud.atirando = false
+	print("ARMA=", eu.armas, " gastou=", antes - eu.balas[0], " alvo_vida=", o.vida)
+	eu.pos = Vector3(3, ilha.altura(3, 12), 12)
+	cam_giro = 0.3
+	await _esperar(0.5)
+	await _tirar("6-vila")
+	# partida inteira acelerada, só os bots brigando
+	Engine.time_scale = 8.0
+	var voltas := 0
+	while rodando and voltas < 80:
+		eu.vida = 100000.0
+		eu.pos = Vector3(centro.x, ilha.altura(centro.x, centro.y) + 40.0, centro.y)
+		eu.estado = "paraquedas"
+		await _esperar(5.0)
+		voltas += 1
+		if voltas % 6 == 0:
+			print("t=", voltas * 5, " vivos=", vivos(), " fase=", fase)
+	Engine.time_scale = 1.0
+	print("FIM vivos=", vivos(), " mortes=", mortes, " rodando=", rodando)
+	if rodando:
+		_fim(vivos())
+	await _tirar("7-fim")
 	print("CAPTURAS OK")
-	mundo.esperar()
+	RenderingServer.render_loop_enabled = true
 	get_tree().quit()

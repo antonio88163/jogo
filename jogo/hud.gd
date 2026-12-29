@@ -1,33 +1,36 @@
-# Interface: menus, mochila, barra de itens e toques
+# Lobby, controles na tela, minimapa e telas de fim
 extends CanvasLayer
 
 const Versao = preload("res://versao.gd")
-const I = preload("res://itens.gd")
-const ESPACOS := 6
+const OURO := Color("ffb52e")
 
 var jogo
-var raiz: Control
-var menu: Control
-var col: VBoxContainer
-var mochila: Control
-var grade: GridContainer
-var receitas: VBoxContainer
+var tela: Control      # lobby, pausa e fim
+var raiz: Control      # controles da partida
+var mira: Control
+var mapinha: Control
 var barra_vida: ProgressBar
-var barra_fome: ProgressBar
-var rotulo_dia: Label
+var barra_colete: ProgressBar
+var rotulo_topo: Label
+var rotulo_zona: Label
 var aviso: Label
+var feed: Label
 var dano: ColorRect
 var botoes := {}
-var rotulo_usar: Label
 var slots := []
 var base_joy: Panel
 var bola_joy: Panel
 var direcao := Vector2.ZERO
 var centro_joy := Vector2.ZERO
 var dedo_joy := -1
-var dedos := {}      # dedo -> {tipo, ini, pos, tempo, andou}
-var usando := false
+var dedos := {}        # dedo -> nome do botão ou "olhar"
+var atirando := false
+var pulou := false
+var marca := 0.0
+var marca_cabeca := false
+var linhas := []
 var _tw: Tween
+
 
 func caixa(cor: Color, raio := 14, borda := Color(0, 0, 0, 0), larg := 3) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -37,395 +40,395 @@ func caixa(cor: Color, raio := 14, borda := Color(0, 0, 0, 0), larg := 3) -> Sty
 	s.set_border_width_all(larg if borda.a > 0 else 0)
 	return s
 
-const OURO := Color("d9ad5a")
 
 func texto(pai: Node, t: String, tam: int, cor := Color.WHITE) -> Label:
 	var l := Label.new()
 	l.text = t
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_size_override("font_size", tam)
 	l.add_theme_color_override("font_color", cor)
-	l.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.02, 0.9))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	l.add_theme_constant_override("outline_size", 6)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pai.add_child(l)
 	return l
 
-func figura(pai: Node, item: String, pos: Vector2, tam: float) -> TextureRect:
-	var i := TextureRect.new()
-	i.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	i.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	i.position = pos
-	i.size = Vector2(tam, tam)
-	i.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if item != "":
-		i.texture = load("res://img/i_%s.png" % item)
-	pai.add_child(i)
-	return i
 
-func _painel(pai: Node, pos: Vector2, tam: Vector2, cor := Color(0.07, 0.08, 0.1, 0.72)) -> Panel:
-	var p := Panel.new()
-	p.position = pos
-	p.size = tam
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", caixa(cor, 14, Color(1, 1, 1, 0.18), 2))
-	pai.add_child(p)
-	return p
-
-func _barra(y: float, cor: Color) -> ProgressBar:
-	var b := ProgressBar.new()
-	b.show_percentage = false
-	b.position = Vector2(66, y)
-	b.size = Vector2(270, 18)
-	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_theme_stylebox_override("background", caixa(Color(0, 0, 0, 0.6), 9))
-	b.add_theme_stylebox_override("fill", caixa(cor, 9))
-	raiz.add_child(b)
-	return b
-
-func _redondo(nome: String, icone: String, legenda: String, tam: float, canto: Vector2) -> void:
-	var p := Panel.new()
-	p.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	p.offset_left = -canto.x - tam / 2
-	p.offset_right = -canto.x + tam / 2
-	p.offset_top = -canto.y - tam / 2
-	p.offset_bottom = -canto.y + tam / 2
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", caixa(Color(0.07, 0.08, 0.1, 0.6), int(tam / 2), Color(1, 1, 1, 0.45), 3))
-	raiz.add_child(p)
-	figura(p, icone, Vector2(tam * 0.22, tam * 0.16), tam * 0.56)
-	var l := texto(p, legenda, 16)
-	l.position = Vector2(-20, tam * 0.68)
-	l.size = Vector2(tam + 40, 22)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	botoes[nome] = p
-	if nome == "usar":
-		rotulo_usar = l
-
-func montar() -> void:
-	dano = ColorRect.new()
-	dano.color = Color(0.8, 0, 0, 0)
-	dano.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dano.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dano)
-	raiz = Control.new()
-	raiz.set_anchors_preset(Control.PRESET_FULL_RECT)
-	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(raiz)
-	_painel(raiz, Vector2(20, 18), Vector2(330, 70))
-	texto(raiz, "❤", 22, Color("ff5468")).position = Vector2(32, 21)
-	figura(raiz, "fruta", Vector2(30, 54), 26)
-	barra_vida = _barra(28, Color("e0405a"))
-	barra_fome = _barra(58, Color("eda02c"))
-	rotulo_dia = texto(raiz, "", 24, Color("ffe6ae"))
-	rotulo_dia.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	rotulo_dia.offset_top = 16
-	rotulo_dia.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	aviso = texto(raiz, "", 28)
-	aviso.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	aviso.offset_top = 62
-	aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-
-	_redondo("usar", "picareta_madeira", "USAR", 170, Vector2(130, 190))
-	_redondo("pular", "pular", "PULAR", 120, Vector2(135, 370))
-	_redondo("mochila", "mochila", "MOCHILA", 100, Vector2(80, 650))
-	_redondo("pausa", "", "❚❚", 70, Vector2(190, 660))
-
-	var barra := HBoxContainer.new()
-	barra.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	barra.offset_left = -ESPACOS * 46 + 4
-	barra.offset_right = ESPACOS * 46
-	barra.offset_top = -100
-	barra.offset_bottom = -12
-	barra.add_theme_constant_override("separation", 4)
-	barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	raiz.add_child(barra)
-	for k in ESPACOS:
-		var p := Panel.new()
-		p.custom_minimum_size = Vector2(88, 88)
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		barra.add_child(p)
-		var fig := figura(p, "", Vector2(12, 10), 64)
-		var q := texto(p, "", 22)
-		q.position = Vector2(40, 56)
-		q.size = Vector2(44, 28)
-		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		slots.append({"painel": p, "figura": fig, "quantos": q})
-
-	base_joy = Panel.new()
-	base_joy.size = Vector2(220, 220)
-	base_joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	base_joy.add_theme_stylebox_override("panel", caixa(Color(0, 0, 0, 0.18), 110, Color(1, 1, 1, 0.35), 3))
-	raiz.add_child(base_joy)
-	bola_joy = Panel.new()
-	bola_joy.size = Vector2(90, 90)
-	bola_joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bola_joy.add_theme_stylebox_override("panel", caixa(Color(1, 1, 1, 0.6), 45))
-	raiz.add_child(bola_joy)
-	_montar_menu()
-	_montar_mochila()
-	soltar()
-
-# ---------- menus ----------
-
-func _montar_menu() -> void:
-	menu = ColorRect.new()
-	menu.color = Color(0.02, 0.05, 0.1, 0.4)
-	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(menu)
-	var centro := CenterContainer.new()
-	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(centro)
-	var quadro := PanelContainer.new()
-	var e := caixa(Color(0.06, 0.08, 0.11, 0.9), 26, OURO, 3)
-	e.set_content_margin_all(28)
-	quadro.add_theme_stylebox_override("panel", e)
-	centro.add_child(quadro)
-	col = VBoxContainer.new()
-	col.custom_minimum_size = Vector2(520, 0)
-	col.add_theme_constant_override("separation", 12)
-	quadro.add_child(col)
-
-func botao(pai: Node, t: String, cor: Color, acao: Callable, tam := Vector2(500, 66)) -> Button:
+func botao(pai: Node, t: String, cor: Color, acao: Callable, tam := Vector2(300, 64), fonte := 26) -> Button:
 	var b := Button.new()
 	b.text = t
 	b.custom_minimum_size = tam
+	b.size = tam
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 26)
-	b.add_theme_stylebox_override("normal", caixa(cor, 14, cor.lightened(0.35), 3))
-	b.add_theme_stylebox_override("hover", caixa(cor, 14, cor.lightened(0.35), 3))
-	b.add_theme_stylebox_override("pressed", caixa(cor.lightened(0.2), 14, Color.WHITE, 3))
-	b.add_theme_stylebox_override("disabled", caixa(Color(0.2, 0.2, 0.22), 14))
+	b.add_theme_font_size_override("font_size", fonte)
+	for e in ["normal", "hover"]:
+		b.add_theme_stylebox_override(e, caixa(cor, 12, cor.lightened(0.35), 3))
+	b.add_theme_stylebox_override("pressed", caixa(cor.lightened(0.2), 12, Color.WHITE, 3))
 	b.pressed.connect(acao)
 	pai.add_child(b)
 	return b
 
-func limpar_menu(titulo: String, sub := "") -> VBoxContainer:
-	for c in col.get_children():
-		col.remove_child(c)
-		c.queue_free()
-	var t := texto(col, titulo, 52, Color("ffd874"))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if sub != "":
-		texto(col, sub, 22, Color("cfd8e6")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu.visible = true
-	raiz.visible = false
-	mochila.visible = false
+
+func _cheio() -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	return c
+
+
+# prende num canto: a = âncora (0..1), p = deslocamento
+func _em(c: Control, a: Vector2, p: Vector2) -> Control:
+	var tam := c.size  # guarda antes: mexer nas âncoras muda o tamanho
+	c.anchor_left = a.x
+	c.anchor_right = a.x
+	c.anchor_top = a.y
+	c.anchor_bottom = a.y
+	c.offset_left = p.x
+	c.offset_top = p.y
+	c.offset_right = p.x + tam.x
+	c.offset_bottom = p.y + tam.y
+	return c
+
+
+func _redondo(nome: String, t: String, tam: float, a: Vector2, p: Vector2, cor := Color(0, 0, 0, 0.35)) -> void:
+	var b := Panel.new()
+	b.size = Vector2(tam, tam)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("panel", caixa(cor, int(tam / 2), Color(1, 1, 1, 0.55), 3))
+	raiz.add_child(b)
+	_em(b, a, p)
+	var l := texto(b, t, int(clampf(tam * 0.17, 16, 26)))
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	botoes[nome] = b
+
+
+func _barra(cor: Color, tam: Vector2, p: Vector2) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.size = tam
+	b.show_percentage = false
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("background", caixa(Color(0, 0, 0, 0.55), 6, Color(1, 1, 1, 0.3), 2))
+	b.add_theme_stylebox_override("fill", caixa(cor, 6))
+	raiz.add_child(b)
+	_em(b, Vector2(0.5, 1), p)
+	return b
+
+
+func montar() -> void:
+	raiz = _cheio()
+	dano = ColorRect.new()
+	dano.color = Color(0.8, 0.05, 0.0, 0.0)
+	dano.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dano.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(dano)
+	mira = Control.new()
+	mira.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mira.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mira.draw.connect(_desenhar_mira)
+	raiz.add_child(mira)
+	mapinha = Control.new()
+	mapinha.size = Vector2(190, 190)
+	mapinha.clip_contents = true
+	mapinha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mapinha.draw.connect(_desenhar_mapa)
+	raiz.add_child(mapinha)
+	_em(mapinha, Vector2(0, 0), Vector2(18, 18))
+	rotulo_zona = texto(raiz, "", 20, Color("9fd0ff"))
+	_em(rotulo_zona, Vector2(0, 0), Vector2(18, 212))
+	rotulo_topo = texto(raiz, "", 28, Color("ffe2a8"))
+	rotulo_topo.size = Vector2(500, 40)
+	rotulo_topo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_em(rotulo_topo, Vector2(0.5, 0), Vector2(-250, 14))
+	aviso = texto(raiz, "", 28)
+	aviso.size = Vector2(800, 40)
+	aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_em(aviso, Vector2(0.5, 0), Vector2(-400, 110))
+	feed = texto(raiz, "", 19, Color("e8e8e8"))
+	feed.size = Vector2(340, 110)
+	feed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_em(feed, Vector2(1, 0), Vector2(-470, 18))
+	barra_colete = _barra(Color("5fb4ff"), Vector2(360, 12), Vector2(-180, -52))
+	barra_vida = _barra(Color("5ed16a"), Vector2(360, 22), Vector2(-180, -36))
+	for k in 2:
+		var b := botao(raiz, "", Color(0.08, 0.1, 0.14, 0.75), jogo.escolher.bind(k), Vector2(178, 66), 20)
+		_em(b, Vector2(0.5, 1), Vector2(-182 + k * 186, -128))
+		slots.append(b)
+	_redondo("fogo", "ATIRAR", 150, Vector2(1, 1), Vector2(-200, -240), Color(0.8, 0.25, 0.1, 0.55))
+	_redondo("fogo2", "ATIRAR", 96, Vector2(0, 0.5), Vector2(24, -90), Color(0.8, 0.25, 0.1, 0.45))
+	_redondo("mira", "MIRA", 96, Vector2(1, 1), Vector2(-180, -360))
+	_redondo("pular", "PULAR", 96, Vector2(1, 1), Vector2(-320, -130))
+	_redondo("agachar", "AGACHAR", 96, Vector2(1, 1), Vector2(-430, -120))
+	_redondo("recarga", "RECARGA", 90, Vector2(1, 1), Vector2(-330, -250))
+	_redondo("kit", "KIT", 90, Vector2(0.5, 1), Vector2(-300, -130), Color(0.1, 0.45, 0.25, 0.55))
+	_redondo("saltar", "SALTAR", 160, Vector2(1, 1), Vector2(-220, -240), Color(0.9, 0.55, 0.1, 0.7))
+	var tr := botao(raiz, "", Color(0.75, 0.5, 0.1, 0.85), jogo.trocar_arma_chao, Vector2(300, 60), 22)
+	_em(tr, Vector2(0.5, 0.5), Vector2(70, 60))
+	botoes["trocar"] = tr
+	var pa := botao(raiz, "II", Color(0, 0, 0, 0.4), pausar, Vector2(70, 56))
+	_em(pa, Vector2(1, 0), Vector2(-96, 18))
+	base_joy = Panel.new()
+	base_joy.size = Vector2(210, 210)
+	base_joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	base_joy.add_theme_stylebox_override("panel", caixa(Color(0, 0, 0, 0.18), 105, Color(1, 1, 1, 0.35), 3))
+	raiz.add_child(base_joy)
+	bola_joy = Panel.new()
+	bola_joy.size = Vector2(86, 86)
+	bola_joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bola_joy.add_theme_stylebox_override("panel", caixa(Color(1, 1, 1, 0.6), 43))
+	raiz.add_child(bola_joy)
+	tela = _cheio()
 	soltar()
+
+
+# ---------- telas ----------
+
+func _limpar_tela(fundo := Color(0, 0, 0, 0)) -> void:
+	for c in tela.get_children():
+		tela.remove_child(c)
+		c.queue_free()
+	tela.visible = true
+	raiz.visible = false
+	soltar()
+	if fundo.a > 0:
+		var f := ColorRect.new()
+		f.color = fundo
+		f.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tela.add_child(f)
+
+
+func mostrar_lobby() -> void:
+	_limpar_tela()
+	var p: Dictionary = jogo.perfil
+	var cartao := Panel.new()
+	cartao.size = Vector2(390, 110)
+	cartao.add_theme_stylebox_override("panel", caixa(Color(0.04, 0.06, 0.1, 0.82), 16, OURO, 2))
+	tela.add_child(cartao)
+	_em(cartao, Vector2(0, 0), Vector2(24, 22))
+	texto(cartao, "VOCÊ", 30, OURO).position = Vector2(20, 10)
+	texto(cartao, "Partidas %d   Vitórias %d   Abates %d" % [p.partidas, p.vitorias, p.abates], 19).position = Vector2(20, 62)
+	var titulo := texto(tela, "ILHA FINAL", 66, OURO)
+	titulo.size = Vector2(440, 90)
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_em(titulo, Vector2(1, 0), Vector2(-470, 20))
+	var sub := texto(tela, "Battle royale  •  24 na ilha, só 1 sai", 21, Color("cfe0ff"))
+	sub.size = Vector2(440, 30)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_em(sub, Vector2(1, 0), Vector2(-470, 104))
+	var v := botao(tela, "TROCAR VISUAL", Color("2c3a58"), jogo.trocar_visual, Vector2(260, 60), 22)
+	_em(v, Vector2(0, 1), Vector2(24, -150))
+	var d := botao(tela, "BOTS: " + ["FÁCIL", "MÉDIO", "DIFÍCIL"][int(p.dificuldade)], Color("2c3a58"), jogo.trocar_dificuldade, Vector2(260, 60), 22)
+	_em(d, Vector2(0, 1), Vector2(24, -80))
+	var c := botao(tela, "COMEÇAR", Color("e8901a"), jogo.comecar, Vector2(360, 110), 46)
+	_em(c, Vector2(1, 1), Vector2(-390, -140))
+	if jogo.link_novo != "":
+		var n := botao(tela, "BAIXAR VERSÃO NOVA", Color("1f7a44"), func(): OS.shell_open(jogo.link_novo), Vector2(360, 60), 22)
+		_em(n, Vector2(1, 1), Vector2(-390, -215))
+	var ver := texto(tela, "versão %d" % Versao.CODIGO, 15, Color("8c96a8"))
+	_em(ver, Vector2(0.5, 1), Vector2(-40, -28))
+
+
+func _quadro(titulo: String, sub: String) -> VBoxContainer:
+	_limpar_tela(Color(0.02, 0.04, 0.09, 0.62))
+	var centro := CenterContainer.new()
+	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tela.add_child(centro)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 16)
+	centro.add_child(col)
+	texto(col, titulo, 60, OURO).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	texto(col, sub, 28).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return col
 
-func rodape() -> void:
-	if jogo.link_novo != "":
-		botao(col, "BAIXAR VERSÃO NOVA", Color("a8741a"), func(): OS.shell_open(jogo.link_novo))
-	texto(col, "versão %d" % Versao.CODIGO, 16, Color("8c96a8")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-func fechar_menu() -> void:
-	menu.visible = false
-	mochila.visible = false
+func mostrar_jogo() -> void:
+	linhas.clear()
+	feed.text = ""
+	jogo.abates_partida = 0
+	tela.visible = false
 	raiz.visible = true
 	soltar()
 
-# ---------- mochila e oficina ----------
 
-func _montar_mochila() -> void:
-	mochila = ColorRect.new()
-	mochila.color = Color(0.02, 0.04, 0.08, 0.6)
-	mochila.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mochila.visible = false
-	add_child(mochila)
-	var margem := MarginContainer.new()
-	margem.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for lado in ["left", "right", "top", "bottom"]:
-		margem.add_theme_constant_override("margin_" + lado, 30)
-	mochila.add_child(margem)
-	var quadro := PanelContainer.new()
-	var e := caixa(Color(0.06, 0.08, 0.11, 0.96), 24, OURO, 3)
-	e.set_content_margin_all(20)
-	quadro.add_theme_stylebox_override("panel", e)
-	margem.add_child(quadro)
-	var linha := HBoxContainer.new()
-	linha.add_theme_constant_override("separation", 24)
-	quadro.add_child(linha)
-	for dados in [["MOCHILA  •  toca pra pôr na mão", 1.0], ["OFICINA  •  toca pra criar", 1.0]]:
-		var lado := VBoxContainer.new()
-		lado.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		linha.add_child(lado)
-		texto(lado, dados[0], 24, Color("ffd874"))
-		var rolo := ScrollContainer.new()
-		rolo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		lado.add_child(rolo)
-		if grade == null:
-			grade = GridContainer.new()
-			grade.columns = 5
-			grade.add_theme_constant_override("h_separation", 8)
-			grade.add_theme_constant_override("v_separation", 8)
-			rolo.add_child(grade)
-		else:
-			receitas = VBoxContainer.new()
-			receitas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			receitas.add_theme_constant_override("separation", 8)
-			rolo.add_child(receitas)
-			botao(lado, "FECHAR", Color("8a3030"), fechar_menu, Vector2(200, 60))
+func mostrar_fim(lugar: int, abates: int) -> void:
+	var col := _quadro("VITÓRIA!" if lugar == 1 else "ELIMINADO", "%dº lugar de %d   •   %d abates" % [lugar, jogo.TOTAL, abates])
+	botao(col, "JOGAR DE NOVO", Color("e8901a"), jogo.comecar, Vector2(420, 72))
+	botao(col, "VOLTAR AO LOBBY", Color("2c3a58"), jogo.lobby, Vector2(420, 64))
 
-func abrir_mochila() -> void:
-	mochila.visible = true
-	raiz.visible = false
-	soltar()
-	encher_mochila()
 
-func encher_mochila() -> void:
-	for c in grade.get_children():
-		grade.remove_child(c)
-		c.queue_free()
-	for c in receitas.get_children():
-		receitas.remove_child(c)
-		c.queue_free()
-	for item in jogo.inv:
-		var b := botao(grade, "", Color("232a38"), jogo.equipar_item.bind(item), Vector2(108, 108))
-		b.mouse_filter = Control.MOUSE_FILTER_PASS
-		figura(b, item, Vector2(22, 10), 64)
-		var n := texto(b, I.NOMES[item], 13, Color("cfd8e6"))
-		n.position = Vector2(2, 82)
-		n.size = Vector2(104, 20)
-		n.clip_text = true
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if jogo.inv[item] > 1:
-			texto(b, str(jogo.inv[item]), 22).position = Vector2(8, 4)
-	if jogo.inv.is_empty():
-		texto(grade, "Vazia. Quebra blocos pra juntar.", 20, Color("8c96a8"))
-	for r in I.RECEITAS:
-		var pode: bool = jogo.pode_criar(r)
-		var partes := []
-		for k in r[2]:
-			partes.append("%s %d/%d" % [I.NOMES[k], jogo.inv.get(k, 0), r[2][k]])
-		var b := botao(receitas, "", Color("2c5a34") if pode else Color("232a38"), jogo.criar.bind(r), Vector2(400, 76))
-		b.mouse_filter = Control.MOUSE_FILTER_PASS
-		figura(b, r[0], Vector2(10, 8), 58)
-		texto(b, I.NOMES[r[0]] + ("  x%d" % r[1] if r[1] > 1 else ""), 22).position = Vector2(80, 8)
-		texto(b, ", ".join(partes), 16, Color("b8f0b0") if pode else Color("8c96a8")).position = Vector2(80, 42)
+func pausar() -> void:
+	if not jogo.rodando:
+		return
+	get_tree().paused = true
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var col := _quadro("PAUSA", "A partida está parada")
+	botao(col, "CONTINUAR", Color("2e7d3a"), func():
+		get_tree().paused = false
+		tela.visible = false
+		raiz.visible = true, Vector2(420, 72))
+	botao(col, "SAIR DA PARTIDA", Color("7a2c2c"), func():
+		get_tree().paused = false
+		jogo.lobby(), Vector2(420, 64))
 
-# ---------- durante o jogo ----------
 
-func atualizar_barra() -> void:
-	for k in ESPACOS:
-		var s: Dictionary = slots[k]
-		var item: String = jogo.barra[k]
-		var n: int = jogo.inv.get(item, 0)
-		s.figura.texture = load("res://img/i_%s.png" % item) if item != "" else null
-		s.quantos.text = str(n) if n > 1 else ""
-		var sel: bool = k == jogo.selecionado
-		s.painel.add_theme_stylebox_override("panel", caixa(Color(0.07, 0.08, 0.1, 0.75 if sel else 0.55), 12, OURO if sel else Color(1, 1, 1, 0.25), 5 if sel else 2))
+# ---------- avisos ----------
 
 func avisar(t: String) -> void:
+	if aviso.text == t and aviso.modulate.a > 0.5:
+		return
 	aviso.text = t
 	aviso.modulate.a = 1.0
 	if _tw:
 		_tw.kill()
 	_tw = create_tween()
-	_tw.tween_interval(2.2)
-	_tw.tween_property(aviso, "modulate:a", 0.0, 0.6)
+	_tw.tween_property(aviso, "modulate:a", 0.0, 0.8).set_delay(2.0)
 
-func piscar_dano() -> void:
-	dano.color.a = 0.4
-	create_tween().tween_property(dano, "color:a", 0.0, 0.35)
 
-func soltar() -> void:
-	dedo_joy = -1
-	dedos.clear()
-	usando = false
-	direcao = Vector2.ZERO
-	var tela := get_viewport().get_visible_rect().size
-	centro_joy = Vector2(180, tela.y - 180)
+func abate(t: String) -> void:
+	linhas.append(t)
+	if linhas.size() > 4:
+		linhas.pop_front()
+	feed.text = "\n".join(linhas)
 
-# ponto da tela onde um dedo está parado em cima do mundo (para quebrar)
-func dedo_segurando() -> Variant:
-	for d in dedos.values():
-		if d.tipo == "mundo" and not d.andou and d.tempo > 0.25:
-			return d.pos
-	return null
+
+func piscar() -> void:
+	dano.color.a = 0.3
+
+
+func acerto(cabeca: bool) -> void:
+	marca = 0.18
+	marca_cabeca = cabeca
+
+
+# ---------- desenho ----------
+
+func _desenhar_mira() -> void:
+	if not jogo.eu or jogo.eu.estado != "chao":
+		return
+	var c := mira.size / 2
+	var a := 8.0 if jogo.mirando else 14.0
+	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		mira.draw_line(c + d * a, c + d * (a + 11), Color(1, 1, 1, 0.9), 3.0)
+	mira.draw_circle(c, 2.0, Color(1, 0.4, 0.3))
+	if marca > 0.0:
+		var cor := Color(1, 0.2, 0.15) if marca_cabeca else Color(1, 1, 1)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			mira.draw_line(c + d * 8, c + d * 20, cor, 4.0)
+
+
+func _ponto_mapa(p: Vector2) -> Vector2:
+	return (p / jogo.ilha.LADO + Vector2(0.5, 0.5)) * mapinha.size
+
+
+func _desenhar_mapa() -> void:
+	if not jogo.eu:
+		return
+	mapinha.draw_texture_rect(jogo.ilha.mapa, Rect2(Vector2.ZERO, mapinha.size), false)
+	var k: float = mapinha.size.x / jogo.ilha.LADO
+	mapinha.draw_arc(_ponto_mapa(jogo.centro), jogo.raio * k, 0, TAU, 64, Color(0.3, 0.6, 1.0), 3.0)
+	mapinha.draw_arc(_ponto_mapa(jogo.centro_novo), jogo.raio_novo * k, 0, TAU, 48, Color.WHITE, 1.5)
+	if jogo.aviao:
+		mapinha.draw_line(_ponto_mapa(Vector2(jogo.aviao_de.x, jogo.aviao_de.z)), _ponto_mapa(Vector2(jogo.aviao_ate.x, jogo.aviao_ate.z)), Color(1, 1, 1, 0.5), 1.5)
+	var pos: Vector3 = jogo.aviao.position if jogo.eu.estado == "aviao" else jogo.eu.pos
+	var p := _ponto_mapa(Vector2(pos.x, pos.z))
+	var f := Vector2(0, -1).rotated(-jogo.cam_giro)
+	mapinha.draw_colored_polygon(PackedVector2Array([p + f * 10, p + f.rotated(2.5) * 7, p + f.rotated(-2.5) * 7]), Color(1, 0.85, 0.2))
+	mapinha.draw_rect(Rect2(Vector2.ZERO, mapinha.size), OURO, false, 3.0)
+
 
 func _process(delta: float) -> void:
-	if not base_joy:
+	marca -= delta
+	dano.color.a = maxf(0.0, dano.color.a - delta)
+	if not raiz.visible or not jogo.eu:
 		return
-	for d in dedos.values():
-		d.tempo += delta
-	base_joy.position = centro_joy - base_joy.size / 2
-	bola_joy.position = centro_joy + direcao * 80.0 - bola_joy.size / 2
+	var e = jogo.eu
+	var no_chao: bool = e.estado == "chao"
+	barra_vida.value = e.vida
+	barra_colete.value = e.colete
+	rotulo_topo.text = "VIVOS %d    ABATES %d" % [jogo.vivos(), jogo.abates_partida]
+	var fora: bool = no_chao and jogo._fora_da_zona(e.pos)
+	rotulo_zona.text = "FORA DA ZONA!" if fora else ("" if jogo.fase >= jogo.FASES.size() else "%s %ds" % ["Fechando" if jogo.fechando else "Zona fecha em", ceili(jogo.fase_t)])
+	rotulo_zona.modulate = Color(1, 0.4, 0.35) if fora else Color.WHITE
+	for k in 2:
+		var a: String = e.armas[k]
+		slots[k].text = "— vazio —" if a == "" else "%s\n%d / %d" % [jogo.ARMAS[a].nome, e.balas[k], e.reserva[k]]
+		slots[k].modulate = Color(1, 0.8, 0.35) if k == e.atual else Color.WHITE
+		slots[k].visible = no_chao
+	for n in ["fogo", "fogo2", "mira", "pular", "agachar", "recarga", "kit"]:
+		botoes[n].visible = no_chao
+	botoes.saltar.visible = e.estado == "aviao"
+	botoes.kit.get_child(0).text = "KIT %d" % e.kits
+	botoes.recarga.get_child(0).text = "..." if e.recarga > 0 else "RECARGA"
+	var tem: bool = not jogo.perto.is_empty()
+	botoes.trocar.visible = tem
+	if tem:
+		botoes.trocar.text = "PEGAR " + jogo.ARMAS[jogo.perto.tipo].nome.to_upper()
+	mira.queue_redraw()
+	mapinha.queue_redraw()
 
-func _cameras() -> Array:
-	return dedos.keys().filter(func(k): return dedos[k].tipo == "mundo")
 
-func _input(e: InputEvent) -> void:
-	if not jogo.rodando or not raiz.visible:
+# ---------- toques ----------
+
+func soltar() -> void:
+	direcao = Vector2.ZERO
+	dedo_joy = -1
+	dedos.clear()
+	atirando = false
+	_joy_parado()
+
+
+func _joy_parado() -> void:
+	if base_joy:
+		var tam := raiz.get_viewport_rect().size
+		centro_joy = Vector2(230, tam.y - 190)
+		base_joy.position = centro_joy - base_joy.size / 2
+		bola_joy.position = centro_joy - bola_joy.size / 2
+
+
+func _em_botao(p: Vector2) -> String:
+	for n in botoes:
+		if n != "trocar" and botoes[n].visible and botoes[n].get_global_rect().has_point(p):
+			return n
+	return ""
+
+
+func _input(ev: InputEvent) -> void:
+	if not raiz.visible or not jogo.rodando:
 		return
-	if e is InputEventScreenTouch:
-		if e.pressed:
-			_apertou(e.index, e.position)
-		else:
-			_soltou(e.index)
-	elif e is InputEventScreenDrag:
-		if e.index == dedo_joy:
-			direcao = ((e.position - centro_joy) / 90.0).limit_length(1.0)
-		elif dedos.has(e.index) and dedos[e.index].tipo == "mundo":
-			var cams := _cameras()
-			var d: Dictionary = dedos[e.index]
-			if cams.size() >= 2:  # dois dedos: zoom
-				var outro: Dictionary = dedos[cams[0] if cams[1] == e.index else cams[1]]
-				jogo.zoom(d.pos.distance_to(outro.pos) - e.position.distance_to(outro.pos))
-				d.andou = true
-				outro.andou = true
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			var b := _em_botao(ev.position)
+			if b != "":
+				dedos[ev.index] = b
+				match b:
+					"fogo", "fogo2": atirando = true
+					"mira": jogo.mirando = not jogo.mirando
+					"pular": pulou = true
+					"agachar": jogo.agachado = not jogo.agachado
+					"recarga": jogo.recarregar(jogo.eu)
+					"kit": jogo.curar()
+					"saltar": jogo.saltar(jogo.eu)
+			elif ev.position.x < raiz.size.x * 0.4 and ev.position.y > 250 and dedo_joy < 0:
+				dedo_joy = ev.index
+				centro_joy = ev.position
+				base_joy.position = centro_joy - base_joy.size / 2
+				bola_joy.position = centro_joy - bola_joy.size / 2
 			else:
-				if e.position.distance_to(d.ini) > 18:
-					d.andou = true
-				if d.andou:
-					jogo.girar(e.relative)
-			d.pos = e.position
-	elif e is InputEventKey:
-		if e.keycode == KEY_F:
-			usando = e.pressed
-			if e.pressed and not e.echo:
-				jogo.usar()
-		elif e.pressed and not e.echo:
-			if e.keycode >= KEY_1 and e.keycode <= KEY_6:
-				jogo.escolher(e.keycode - KEY_1)
-			elif e.keycode == KEY_I:
-				abrir_mochila()
-
-func _apertou(dedo: int, pos: Vector2) -> void:
-	for nome in botoes:
-		var p: Control = botoes[nome]
-		if p.get_global_rect().has_point(pos):
-			p.pivot_offset = p.size / 2
-			p.scale = Vector2(0.9, 0.9)
-			create_tween().tween_property(p, "scale", Vector2.ONE, 0.15)
-			dedos[dedo] = {"tipo": nome, "tempo": 0.0, "andou": false, "ini": pos, "pos": pos}
-			match nome:
-				"usar":
-					usando = true
-					jogo.usar()
-				"pular": jogo.pular()
-				"mochila": abrir_mochila()
-				"pausa": jogo.pausar()
-			return
-	for k in ESPACOS:
-		if slots[k].painel.get_global_rect().has_point(pos):
-			jogo.escolher(k)
-			return
-	if pos.x < get_viewport().get_visible_rect().size.x * 0.33 and dedo_joy == -1:
-		dedo_joy = dedo
-		centro_joy = pos
-	else:
-		dedos[dedo] = {"tipo": "mundo", "tempo": 0.0, "andou": false, "ini": pos, "pos": pos}
-
-func _soltou(dedo: int) -> void:
-	if dedo == dedo_joy:
-		dedo_joy = -1
-		direcao = Vector2.ZERO
-		centro_joy = Vector2(180, get_viewport().get_visible_rect().size.y - 180)
-	elif dedos.has(dedo):
-		var d: Dictionary = dedos[dedo]
-		if d.tipo == "usar":
-			usando = false
-		elif d.tipo == "mundo" and not d.andou and d.tempo <= 0.25:
-			jogo.tocar(d.pos)
-		dedos.erase(dedo)
+				dedos[ev.index] = "olhar"
+		else:
+			if ev.index == dedo_joy:
+				dedo_joy = -1
+				direcao = Vector2.ZERO
+				_joy_parado()
+			elif dedos.get(ev.index, "") in ["fogo", "fogo2"]:
+				atirando = false
+			dedos.erase(ev.index)
+	elif ev is InputEventScreenDrag:
+		if ev.index == dedo_joy:
+			var v: Vector2 = (ev.position - centro_joy).limit_length(90)
+			bola_joy.position = centro_joy + v - bola_joy.size / 2
+			direcao = v / 90.0
+		# arrastar o dedo gira a câmera, inclusive enquanto atira
+		elif dedos.get(ev.index, "") in ["olhar", "fogo", "fogo2"]:
+			jogo.olhar(ev.relative)

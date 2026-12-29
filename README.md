@@ -1,12 +1,9 @@
-# Mundo Bruto
+# Ilha Final
 
-Jogo 3D de sobrevivência em mundo infinito de blocos para Android (Godot 4.4).
+Battle royale para Android contra bots, feito em Godot.
 
-- Esquerda anda; arrastar o resto da tela gira a câmera; dois dedos dão zoom.
-- Segurar o dedo num bloco quebra; toque rápido coloca o bloco que está na mão.
-- **MOCHILA** abre o inventário e a oficina.
-- Vários mundos salvos no aparelho: continente, ilhas ou montanhas.
+- Lobby, salto do avião, paraquedas, ilha com cinco vilas
+- Cinco armas, colete, kit médico, zona que fecha, 23 bots, três dificuldades
 
-Falta: login com salvamento na nuvem (precisa de um projeto Firebase) e instalação da atualização por dentro do app (repositório público e um complemento Android).
-
-Cada envio para `main` monta o APK, testa num celular virtual e publica em *Releases*.
+O APK sai na aba Releases a cada envio para a main.
+A versão anterior (mundo de blocos) está no commit "Motor 4.5.1".
