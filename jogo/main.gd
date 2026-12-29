@@ -351,6 +351,29 @@ func _lugar_seguro(x: int, z: int) -> Vector3:
 	return Vector3(x, mundo.ALTO - 2, z)
 
 
+# lugar perto sem copa de árvore em cima, pra câmera não nascer dentro das folhas
+func _ceu_aberto(p: Vector3) -> Vector3:
+	for r in range(0, 15):
+		for dx in range(-r, r + 1):
+			for dz in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var x := floori(p.x) + dx
+				var z := floori(p.z) + dz
+				var h: int = mundo.altura(x, z)
+				if h <= Mundo.MAR + 1 or h >= 30:
+					continue
+				var livre := true
+				for ox in range(-2, 3):
+					for oz in range(-2, 3):
+						for y in range(h + 2, mini(h + 12, Mundo.ALTO)):
+							if mundo.bloco(x + ox, y, z + oz) != I.AR:
+								livre = false
+				if livre:
+					return Vector3(x + 0.5, h + 1.0, z + 0.5)
+	return p
+
+
 func criar_mundo(nome: String, tipo: int) -> void:
 	_limpar_partida()
 	arquivo = "%s/%d.json" % [PASTA, int(Time.get_unix_time_from_system())]
@@ -370,7 +393,9 @@ func criar_mundo(nome: String, tipo: int) -> void:
 	# não começa dentro de uma árvore
 	while _bate(jogador.position, 0.3, 1.7) and jogador.position.y < Mundo.ALTO - 3:
 		jogador.position.y += 1.0
+	jogador.position = _ceu_aberto(jogador.position)
 	cama = jogador.position
+	_camera(1.0)
 	salvar()
 	hud.avisar("Segura o dedo num bloco pra quebrar")
 
@@ -1069,14 +1094,23 @@ func _hora() -> void:
 
 # até onde a câmera pode ir sem entrar num bloco (folha, vidro e tocha não contam)
 func _livre(olhar: Vector3, atras: Vector3) -> float:
+	var livre := cam_dist
 	var t := 0.2
 	while t < cam_dist + 0.3:
 		var p := Vector3i((olhar + atras * t).floor())
 		var b: int = mundo.bloco(p.x, p.y, p.z)
 		if b != I.AR and b != I.AGUA and b != I.FOLHA and b != I.FOLHA_FRUTA and b != I.VIDRO and b != I.TOCHA:
-			return maxf(t - 0.3, 0.8)
+			livre = maxf(t - 0.3, 0.8)
+			break
 		t += 0.15
-	return cam_dist
+	# a câmera passa pela copa, mas não para dentro das folhas
+	while livre > 0.8:
+		var q := Vector3i((olhar + atras * livre).floor())
+		var f: int = mundo.bloco(q.x, q.y, q.z)
+		if f != I.FOLHA and f != I.FOLHA_FRUTA:
+			break
+		livre -= 0.2
+	return livre
 
 
 func _camera(k: float) -> void:
