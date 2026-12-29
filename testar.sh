@@ -10,11 +10,11 @@ sleep 45
 esperar_se_travou
 adb exec-out screencap -p > build/telas/menu.png
 adb shell pidof br.antonio.sobrevivencia > build/telas/pid.txt || true
-adb shell input tap 2085 952
+adb shell input tap 2090 966
 sleep 45
 esperar_se_travou
 adb exec-out screencap -p > build/telas/aviao.png
-adb shell input tap 2190 840
+adb shell input tap 2138 833
 sleep 60
 esperar_se_travou
 adb exec-out screencap -p > build/telas/jogando.png
