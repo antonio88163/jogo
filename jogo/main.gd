@@ -105,10 +105,29 @@ func _exit_tree() -> void:
 	mundo.esperar()
 
 
+# mede os quadros pelo relógio e baixa a qualidade sozinho em aparelho fraco
 func _medir() -> void:
-	for i in 12:
-		await get_tree().create_timer(10.0).timeout
-		print("FPS=", Engine.get_frames_per_second(), " estado_s=", (i + 1) * 10)
+	var nivel := 0
+	if "swiftshader" in RenderingServer.get_video_adapter_name().to_lower():
+		nivel = 2  # sem placa de vídeo (celular virtual de teste)
+		_qualidade(nivel)
+	while is_inside_tree():
+		var quadros := Engine.get_frames_drawn()
+		var antes := Time.get_ticks_msec()
+		await get_tree().create_timer(8.0).timeout
+		var fps := (Engine.get_frames_drawn() - quadros) * 1000.0 / maxf(1.0, Time.get_ticks_msec() - antes)
+		print("FPS=", snappedf(fps, 0.1), " qualidade=", nivel)
+		if fps < 24.0 and nivel < 2 and foto == "" and not get_tree().paused:
+			nivel += 1
+			_qualidade(nivel)
+
+
+func _qualidade(nivel: int) -> void:
+	sol.shadow_enabled = nivel == 0
+	get_viewport().scaling_3d_scale = [0.75, 0.6, 0.4][nivel]
+	if nivel == 2:
+		mundo.raio = 2
+		camera.far = 70.0
 
 
 # ---------- som ----------
