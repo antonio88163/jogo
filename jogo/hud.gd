@@ -1,6 +1,7 @@
 # Telas do lobby e controles da partida (HUD editável)
 extends CanvasLayer
 
+const B = preload("res://boneco.gd")
 const Versao = preload("res://versao.gd")
 const LARANJA := Color("ff9d2e")
 const CIANO := Color("45e0d8")
@@ -18,8 +19,6 @@ const NOMES_HUD := {"joy": "Direcional", "correr": "Correr", "fogo": "Atirar", "
 	"agachar": "Agachar", "deitar": "Deitar", "recarga": "Recarregar", "gelo": "Barreira", "kit": "Curar", "mochila": "Mochila",
 	"arma0": "Arma 1", "arma1": "Arma 2", "arma2": "Pistola", "vida": "Barra de vida", "mapa": "Minimapa"}
 const PROPORCAO := {"arma0": 0.46, "arma1": 0.46, "arma2": 0.46, "vida": 0.12}
-const ROUPA_NOMES := ["Grafite", "Vermelha", "Azul", "Verde", "Amarela", "Roxa", "Branca"]
-const TOPO_NOMES := ["Nada", "Boné", "Máscara", "Óculos", "Moicano"]
 
 var jogo
 var tela: Control      # menus
@@ -40,6 +39,7 @@ var bola := Vector2.ZERO
 var dedo_joy := -1
 var dedos := {}        # dedo -> id do botão ou "olhar"
 var atirando := false
+var puxada := 0.0      # quanto o dedo subiu desde que apertou atirar (puxar capa)
 var pulou := false
 var marca := 0.0
 var marca_cabeca := false
@@ -330,7 +330,7 @@ func _desenhar_mira() -> void:
 	elif e.atual >= 0:
 		var a := 7.0 if jogo.mirando else 13.0
 		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			mira.draw_line(c + d * a, c + d * (a + 10), Color(1, 1, 1, 0.9), 2.5)
+			mira.draw_line(c + d * a, c + d * (a + 10), Color(1, 0.22, 0.15) if jogo.travado else Color(1, 1, 1, 0.9), 2.5)
 		mira.draw_circle(c, 2.0, Color(1, 0.4, 0.3))
 	else:
 		mira.draw_circle(c, 3.0, Color(1, 1, 1, 0.7))
@@ -484,19 +484,33 @@ func mostrar_visual() -> void:
 		p.nome = t if t.strip_edges() != "" else "Jogador"
 		jogo.salvar_perfil())
 	col.add_child(nome)
-	for op in [["roupa", "Camisa", 7], ["calca", "Calça", 5], ["pele", "Pele", 4], ["cabelo", "Cabelo", 5], ["detalhe", "Detalhe", 5], ["topo", "Acessório", 5]]:
+	var total: int = B.CONJUNTOS.size()
+	var atual := int(p.conjunto) % total
+	texto(col, "Roupa %d de %d" % [atual + 1, total], 18, Color("cfd8e8"))
+	var linha := HBoxContainer.new()
+	col.add_child(linha)
+	var trocar_roupa := func(d: int):
+		p.conjunto = posmod(atual + d, total)
+		jogo.salvar_perfil()
+		jogo.vestir()
+		mostrar_visual()
+	botao(linha, "‹", Color(0.13, 0.18, 0.26), trocar_roupa.bind(-1), Vector2(70, 70), 40)
+	var rotulo := texto(linha, B.CONJUNTOS[atual].nome, 26, LARANJA)
+	rotulo.custom_minimum_size = Vector2(238, 70)
+	rotulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rotulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	botao(linha, "›", Color(0.13, 0.18, 0.26), trocar_roupa.bind(1), Vector2(70, 70), 40)
+	for op in [["penteado", "Cabelo", B.PENTEADOS.size()], ["cabelo", "Cor do cabelo", 5], ["pele", "Pele", 4]]:
 		var chave: String = op[0]
 		var n := int(p[chave]) % int(op[2])
 		var valor := str(n + 1)
-		if chave == "roupa":
-			valor = ROUPA_NOMES[n]
-		elif chave == "topo":
-			valor = TOPO_NOMES[n]
+		if chave == "penteado":
+			valor = B.PENTEADOS[n]
 		botao(col, "%s:  %s   ›" % [op[1], valor], Color(0.13, 0.18, 0.26), func():
 			p[chave] = (n + 1) % int(op[2])
 			jogo.salvar_perfil()
 			jogo.vestir()
-			mostrar_visual(), Vector2(390, 54), 21)
+			mostrar_visual(), Vector2(390, 58), 21)
 
 
 func mostrar_arsenal(tipo := "rifle") -> void:
@@ -557,6 +571,7 @@ func mostrar_config() -> void:
 			p[chave] = v
 			jogo.salvar_perfil())
 	botao(col, "Gráficos:  %s   ›" % ["BAIXO", "MÉDIO", "ALTO"][int(p.graficos)], Color(0.13, 0.18, 0.26), func():
+		p.auto = false
 		p.graficos = (int(p.graficos) + 1) % 3
 		jogo.salvar_perfil()
 		jogo.aplicar_graficos()
@@ -776,6 +791,7 @@ func _process(delta: float) -> void:
 	var e = jogo.eu
 	var no_chao: bool = e.estado == "chao" and e.vivo
 	rotulo_topo.text = "TREINO    ABATES %d" % jogo.abates_partida if jogo.treino else "VIVOS %d    ABATES %d" % [jogo.vivos(), jogo.abates_partida]
+	rotulo_topo.text += "    %d FPS" % Engine.get_frames_per_second()
 	var fora: bool = no_chao and jogo._fora_da_zona(e.pos)
 	rotulo_zona.text = "FORA DA ZONA!" if fora else ("" if jogo.treino or jogo.fase >= jogo.FASES.size() else "%s %ds" % ["Fechando" if jogo.fechando else "Zona fecha em", ceili(jogo.fase_t)])
 	rotulo_zona.modulate = Color(1, 0.4, 0.35) if fora else Color.WHITE
@@ -828,7 +844,9 @@ func _apertar(id: String) -> void:
 	match id:
 		"fogo", "fogo2":
 			atirando = true
+			puxada = 0.0
 			jogo.curando = 0.0
+			jogo.travar()
 		"mira":
 			if e.atual >= 0:
 				jogo.mirando = not jogo.mirando
@@ -887,6 +905,8 @@ func _input(ev: InputEvent) -> void:
 			direcao = bola / r
 		# arrastar o dedo gira a câmera, inclusive enquanto atira
 		elif dedos.get(ev.index, "") in ["olhar", "fogo", "fogo2"]:
+			if dedos[ev.index] != "olhar":
+				puxada = clampf(puxada - ev.relative.y, 0.0, 260.0)
 			jogo.olhar(ev.relative)
 
 

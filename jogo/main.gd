@@ -2,6 +2,7 @@
 extends Node3D
 
 const M = preload("res://modelos.gd")
+const B = preload("res://boneco.gd")
 const Ilha = preload("res://ilha.gd")
 const HUD = preload("res://hud.gd")
 const Versao = preload("res://versao.gd")
@@ -19,12 +20,8 @@ const ARMAS := {
 }
 const NOMES := ["Zeca", "Bira", "Tonho", "Dudu", "Nanda", "Juca", "Lia", "Kadu", "Mel", "Rato", "Faísca", "Duda", "Gringo",
 	"Pipoca", "Jade", "Neto", "Carol", "Biel", "Sushi", "Trovão", "Lobo", "Vivi", "Cadu", "Pantera", "Magrão"]
-const ROUPAS := ["23272f", "d8452e", "2f7fd1", "2fa35a", "e0a526", "8b46c9", "d9d9de"]
-const CALCAS := ["2a3550", "22262e", "4a3b2a", "5b5f47", "303038"]
 const PELES := ["c98d68", "8d5a3b", "e2b08c", "6e4630"]
 const CABELOS := ["1d1612", "4a2e1c", "c9a24a", "9a2f22", "d8d8dc"]
-const DETALHES := ["ffb52e", "e8402e", "35d0e0", "f2f2f2", "9b5cff"]
-# espera, tempo fechando, raio novo, dano por segundo
 const FASES := [[55.0, 40.0, 130.0, 2.0], [32.0, 30.0, 70.0, 4.0], [24.0, 24.0, 32.0, 7.0], [20.0, 20.0, 10.0, 11.0], [12.0, 16.0, 0.5, 18.0]]
 
 class Lutador:
@@ -52,6 +49,7 @@ class Lutador:
 	var soco_lado := 1
 	var passo := 0.0
 	var morto_t := 0.0
+	var parado_t := 0.0
 	var agacha := false
 	var deitado := false
 	var mira_arma: Node3D
@@ -90,6 +88,8 @@ var fechando := false
 var rodando := false
 var treino := false
 var cam_giro := 0.0
+var travado: Lutador = null     # inimigo em que o auxílio de mira grudou
+var gatilho := 0.0             # espera curta das armas de um tiro, para dar tempo de puxar
 var cam_alto := -0.15
 var mirando := false
 var correndo_travado := false
@@ -106,6 +106,7 @@ var foto := ""
 var abates_partida := 0
 var dano_partida := 0.0
 var tempo := 0.0
+var lento_t := 0.0
 
 
 func _ready() -> void:
@@ -115,9 +116,9 @@ func _ready() -> void:
 			foto = a.trim_prefix("--foto=")
 	var seguro := FileAccess.file_exists(MARCA)
 	FileAccess.open(MARCA, FileAccess.WRITE)
-	perfil = {"nome": "Jogador", "roupa": 0, "calca": 0, "pele": 0, "cabelo": 0, "detalhe": 0, "topo": 2,
+	perfil = {"nome": "Jogador", "conjunto": 0, "pele": 0, "cabelo": 0, "penteado": 1,
 		"partidas": 0, "vitorias": 0, "abates": 0, "xp": 0, "dificuldade": 1, "graficos": 1,
-		"sens": 1.0, "sens_mira": 0.6, "volume": 1.0, "hud": {}}
+		"auto": true, "sens": 1.0, "sens_mira": 0.6, "volume": 1.0, "hud": {}}
 	var lido = JSON.parse_string(FileAccess.get_file_as_string(PERFIL)) if FileAccess.file_exists(PERFIL) else null
 	if lido is Dictionary:
 		perfil.merge(lido, true)
@@ -172,10 +173,11 @@ func _abriu() -> void:
 
 func aplicar_graficos() -> void:
 	var g := int(perfil.graficos)
+	Engine.max_fps = 60 if foto == "" else 0
 	sol.shadow_enabled = g > 0
 	sol.directional_shadow_max_distance = 36.0 if g == 1 else 70.0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if g == 2 else Viewport.MSAA_DISABLED
-	get_viewport().scaling_3d_scale = 0.7 if g == 0 else 1.0
+	get_viewport().scaling_3d_scale = [0.65, 0.85, 1.0][g]
 
 
 func _ceu() -> void:
@@ -288,15 +290,14 @@ func _palco() -> void:
 
 
 func visual_meu() -> Dictionary:
-	return {"roupa": ROUPAS[int(perfil.roupa) % ROUPAS.size()], "calca": CALCAS[int(perfil.calca) % CALCAS.size()],
-		"pele": PELES[int(perfil.pele) % PELES.size()], "cabelo": CABELOS[int(perfil.cabelo) % CABELOS.size()],
-		"detalhe": DETALHES[int(perfil.detalhe) % DETALHES.size()], "topo": int(perfil.topo) % 5}
+	return {"conjunto": int(perfil.conjunto) % B.CONJUNTOS.size(), "pele": PELES[int(perfil.pele) % PELES.size()],
+		"cabelo": CABELOS[int(perfil.cabelo) % CABELOS.size()], "penteado": int(perfil.penteado) % B.PENTEADOS.size()}
 
 
 func vestir() -> void:
 	if boneco_lobby:
 		boneco_lobby.queue_free()
-	boneco_lobby = M.pessoa(visual_meu())
+	boneco_lobby = B.pessoa(visual_meu())
 	palco.add_child(boneco_lobby)
 
 
@@ -333,21 +334,23 @@ func _limpar() -> void:
 	itens.clear()
 	for b in barreiras:
 		b.no.queue_free()
-		ilha.caixas.erase(b.caixa)
+		ilha.tirar_caixa(b.caixa)
 	barreiras.clear()
 	if aviao:
 		aviao.queue_free()
 		aviao = null
 	anel.visible = false
 	eu = null
+	travado = null
+	gatilho = 0.0
 	perto = {}
 
 
 func _novo_lutador(i: int, nomes: Array) -> Lutador:
 	var l := Lutador.new()
-	var v := visual_meu() if i == 0 else {"roupa": ROUPAS.pick_random(), "calca": CALCAS.pick_random(), "pele": PELES.pick_random(),
-		"cabelo": CABELOS.pick_random(), "detalhe": DETALHES.pick_random(), "topo": randi() % 5}
-	l.no = M.pessoa(v)
+	var v := visual_meu() if i == 0 else {"conjunto": randi() % B.CONJUNTOS.size(), "pele": PELES.pick_random(),
+		"cabelo": CABELOS.pick_random(), "penteado": randi() % B.PENTEADOS.size()}
+	l.no = B.pessoa(v)
 	add_child(l.no)
 	l.nome = str(perfil.nome) if i == 0 else nomes[i - 1]
 	lutadores.append(l)
@@ -398,7 +401,8 @@ func comecar() -> void:
 	eu = lutadores[0]
 	_sortear_zona()
 	cam_giro = atan2(-(aviao_ate.x - aviao_de.x), -(aviao_ate.z - aviao_de.z))
-	cam_alto = -0.45
+	cam_giro += 0.75
+	cam_alto = -0.26
 	hud.avisar("Toca em SALTAR para pular do avião")
 
 
@@ -513,17 +517,17 @@ func _pegar(l: Lutador, i: Dictionary, trocar := false) -> bool:
 		if l.colete >= 70.0:
 			return false
 		l.colete = 100.0
-		M.parte(l.no, "colete").visible = true
+		B.parte(l.no, "colete").visible = true
 	elif t == "capacete":
 		if l.capacete >= 40.0:
 			return false
 		l.capacete = 60.0
-		M.parte(l.no, "capacete").visible = true
+		B.parte(l.no, "capacete").visible = true
 	elif t == "mochila":
 		if l.mochila >= 2:
 			return false
 		l.mochila += 1
-		var m: Node3D = M.parte(l.no, "mochila")
+		var m: Node3D = B.parte(l.no, "mochila")
 		m.visible = true
 		m.scale = Vector3.ONE * (0.85 + l.mochila * 0.2)
 	_tirar_item(i)
@@ -534,13 +538,13 @@ func _pegar(l: Lutador, i: Dictionary, trocar := false) -> bool:
 func _empunhar(l: Lutador) -> void:
 	l.recarga = 0.0
 	for n in ["mao", "costas0", "costas1", "coldre"]:
-		for c in M.parte(l.no, n).get_children():
+		for c in B.parte(l.no, n).get_children():
 			c.queue_free()
 	for k in 3:
 		if l.armas[k] == "":
 			continue
 		var onde := "mao" if k == l.atual else ("coldre" if k == 2 else "costas%d" % k)
-		M.parte(l.no, onde).add_child(M.arma(l.armas[k]))
+		B.parte(l.no, onde).add_child(M.arma(l.armas[k]))
 
 
 func escolher(k: int) -> void:
@@ -605,7 +609,7 @@ func barrar(l: Lutador, giro: float) -> void:
 	no.scale.y = 0.05
 	create_tween().tween_property(no, "scale:y", 1.0, 0.18)
 	l.gelos -= 1
-	ilha.caixas.append(caixa)
+	ilha.por_caixa(caixa)
 	barreiras.append({"no": no, "caixa": caixa, "vida": 320.0})
 	if l == eu or l.pos.distance_to(eu.pos) < 40.0:
 		tocar_som("golpe", -6)
@@ -616,7 +620,7 @@ func _ferir_barreira(p: Vector3, dano: float) -> void:
 		if b.caixa.grow(0.1).has_point(p):
 			b.vida -= dano
 			if b.vida <= 0.0:
-				ilha.caixas.erase(b.caixa)
+				ilha.tirar_caixa(b.caixa)
 				b.no.queue_free()
 				barreiras.erase(b)
 			return
@@ -859,6 +863,8 @@ func _cair(l: Lutador, para: Vector3, delta: float) -> void:
 		l.estado = "paraquedas"
 		l.paraq = M.paraquedas()
 		l.no.add_child(l.paraq)
+		l.paraq.scale = Vector3(0.1, 0.4, 0.1)
+		create_tween().tween_property(l.paraq, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var vel := 19.0 if l.estado == "queda" else 10.0
 	l.pos += para * vel * delta
 	l.vy = -26.0 if l.estado == "queda" else -8.5
@@ -881,6 +887,18 @@ func _cair(l: Lutador, para: Vector3, delta: float) -> void:
 func _animar(l: Lutador, delta: float) -> void:
 	l.no.position = l.pos
 	l.no.rotation.y = l.giro
+	# quem está longe é animado menos vezes e não faz sombra (tira o lag)
+	if l != eu:
+		var d := l.pos.distance_to(eu.pos)
+		l.no.visible = d < 170.0 and (l.vivo or l.morto_t > 0.0)
+		var malha: MeshInstance3D = B.parte(l.no, "mi")
+		malha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if d < 30.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		l.parado_t += delta
+		var espera := 0.0 if d < 35.0 else (0.06 if d < 80.0 else 0.16)
+		if not l.no.visible or l.parado_t < espera:
+			return
+		delta = l.parado_t
+		l.parado_t = 0.0
 	var v := (l.pos - l.antes) / maxf(delta, 0.001)
 	l.antes = l.pos
 	var local := Basis(Vector3.UP, -l.giro) * v
@@ -898,11 +916,13 @@ func _animar(l: Lutador, delta: float) -> void:
 	elif l.agacha:
 		pose = "agachado"
 	l.soco = maxf(0.0, l.soco - delta)
-	M.posar(l.no, {
+	B.posar(l.no, {
 		"anda": Vector2(local.x, -local.z) if l.estado == "chao" and l.vivo else Vector2.ZERO,
 		"pose": pose, "tempo": tempo + l.salta_em * 10.0, "soco": l.soco, "soco_lado": l.soco_lado,
 		"arma": ARMAS[l.armas[l.atual]].tipo if l.atual >= 0 and l.estado == "chao" and l.vivo else "",
-		"recarga": l.recarga > 0.0, "cura": l == eu and curando > 0.0}, delta)
+		"recarga": l.recarga > 0.0, "cura": l == eu and curando > 0.0,
+		"alto": cam_alto if l == eu else 0.0, "atira": l.espera > 0.0,
+		"mira": l == eu and (mirando or hud.atirando)}, delta)
 
 
 func _fora_da_zona(p: Vector3) -> bool:
@@ -1077,23 +1097,32 @@ func _jogador(delta: float) -> void:
 		eu.giro = lerp_angle(eu.giro, cam_giro, minf(1.0, delta * 18.0))
 	elif mov.length() > 0.1:
 		eu.giro = lerp_angle(eu.giro, atan2(-mov.x, -mov.z), delta * 12.0)
-	if hud.atirando:
-		var dir := -camera.global_basis.z
-		var de := camera.global_position + dir * camera.global_position.distance_to(eu.pos + Vector3(0, 1.5, 0))
-		if eu.atual < 0:
+	var dir := -camera.global_basis.z
+	var de := camera.global_position + dir * camera.global_position.distance_to(eu.pos + Vector3(0, 1.5, 0))
+	if not hud.atirando and gatilho <= 0.0:
+		travado = null
+	if eu.atual < 0:
+		gatilho = 0.0
+		if hud.atirando:
 			eu.giro = cam_giro
 			socar(eu)
-		else:
-			var perto_mira := 0.07
-			for o in lutadores:
-				if o != eu and o.vivo and o.estado != "aviao":
-					var v := (o.pos + Vector3(0, _altura_corpo(o) * 0.62, 0) - de)
-					var ang := dir.angle_to(v)
-					if ang < perto_mira and v.length() < 80.0:
-						perto_mira = ang
-						dir = v.normalized()
-			_atirar(eu, de, dir, 0.4 if mirando else (0.6 if eu.agacha or eu.deitado else 1.0))
-			if not ARMAS[eu.armas[eu.atual]].auto:
+	else:
+		var auto: bool = ARMAS[eu.armas[eu.atual]].auto
+		# armas de um tiro esperam um instante: dá para puxar o dedo para a cabeça
+		if hud.atirando and not auto and gatilho <= 0.0 and eu.espera <= 0.0:
+			gatilho = 0.11
+		var dispara: bool = hud.atirando and auto
+		if gatilho > 0.0:
+			gatilho -= delta
+			dispara = gatilho <= 0.0
+		if hud.atirando or gatilho > 0.0 or dispara:
+			travado = _alvo_da_mira(de, dir)
+			if travado:
+				dir = _puxar_mira(de, travado, delta)
+		if dispara:
+			var esp := 0.4 if mirando else (0.6 if eu.agacha or eu.deitado else 1.0)
+			_atirar(eu, de, dir, esp * (0.35 if travado else 1.0))
+			if not auto:
 				hud.atirando = false
 	perto = {}
 	for i in itens.duplicate():
@@ -1104,6 +1133,46 @@ func _jogador(delta: float) -> void:
 					hud.avisar("Toca no quadrado da arma para equipar")
 			elif ARMAS.has(i.tipo):
 				perto = i
+
+
+# auxílio de mira: pega o inimigo visível mais perto do meio da tela
+func _alvo_da_mira(de: Vector3, dir: Vector3) -> Lutador:
+	var quem: Lutador = null
+	var menor := 0.15
+	for o in lutadores:
+		if o != eu and o.vivo and o.estado != "aviao":
+			var v := o.pos + Vector3(0, _altura_corpo(o) * 0.66, 0) - de
+			var d := v.length()
+			var ang := dir.angle_to(v)
+			if o == travado:   # quem já está grudado não solta fácil
+				ang *= 0.4
+			if ang < menor and d < 90.0 and ilha.alcance(de, v / d, d) >= d - 0.6:
+				menor = ang
+				quem = o
+	return quem
+
+
+# gruda assim que o dedo encosta no botão, antes de começar a puxar
+func travar() -> void:
+	travado = null
+	if eu and eu.atual >= 0 and eu.estado == "chao":
+		var dir := -camera.global_basis.z
+		var de := camera.global_position + dir * camera.global_position.distance_to(eu.pos + Vector3(0, 1.5, 0))
+		travado = _alvo_da_mira(de, dir)
+
+
+# gruda no peito; arrastando o botão de tiro para cima a mira sobe até a cabeça ("capa").
+# Puxar demais passa por cima.
+func _puxar_mira(de: Vector3, o: Lutador, delta: float) -> Vector3:
+	var k: float = hud.puxada / 55.0
+	var alto := lerpf(0.66, 0.93, minf(k, 1.0)) + maxf(0.0, k - 3.0) * 0.12
+	var ponto := o.pos + Vector3(0, _altura_corpo(o) * alto, 0)
+	var v := ponto - camera.global_position
+	var f := 1.0 - exp(-delta * 14.0)
+	cam_giro = lerp_angle(cam_giro, atan2(-v.x, -v.z), f)
+	cam_alto = lerpf(cam_alto, atan2(v.y, Vector2(v.x, v.z).length()), f)
+	eu.giro = cam_giro
+	return (ponto - de).normalized()
 
 
 func _zona(delta: float) -> void:
@@ -1144,14 +1213,19 @@ func luneta() -> bool:
 func _camera(k: float) -> void:
 	var b := Basis.from_euler(Vector3(cam_alto, cam_giro, 0))
 	if eu.estado == "aviao":
-		camera.position = aviao.position + b * Vector3(0, 0, 28)
-		camera.look_at(aviao.position)
+		camera.position = aviao.position + b * Vector3(0, 0, 24)
+		camera.look_at(aviao.position + Vector3(0, 0.5, 0))
+		camera.fov = 68.0
 		return
 	var alt := 0.75 if eu.deitado else (1.35 if eu.agacha else 1.8)
 	var olho := eu.pos + Vector3(0, alt, 0)
-	var desl := Vector3(0.6, 0.22, 2.2 if mirando else 3.5)
-	if eu.estado != "chao":
-		desl = Vector3(0, 1.0, 8.0)
+	var desl := Vector3(0.75 if mirando else 1.0, 0.2, 2.1 if mirando else 3.1)
+	if eu.estado == "queda":
+		desl = Vector3(0, 0.6, 5.2)
+		olho = eu.pos + Vector3(0, 1.0, 0)
+	elif eu.estado != "chao":
+		desl = Vector3(0, 1.2, 8.5)
+		olho = eu.pos + Vector3(0, 2.2, 0)
 	var sniper: bool = eu.atual >= 0 and eu.armas[eu.atual] == "sniper"
 	if luneta():
 		camera.position = eu.pos + Vector3(0, alt - 0.2, 0) + Basis(Vector3.UP, cam_giro) * Vector3(0, 0, -0.4)
@@ -1162,35 +1236,58 @@ func _camera(k: float) -> void:
 		camera.position = olho + v / d * (d if livre >= d else maxf(livre - 0.3, 0.3))
 	camera.rotation = Vector3(cam_alto, cam_giro, 0)
 	eu.no.visible = not luneta() and camera.position.distance_to(olho) > 0.8
-	camera.fov = lerpf(camera.fov, (18.0 if sniper else 36.0) if mirando else 68.0, minf(1.0, k * 1.4))
+	camera.fov = lerpf(camera.fov, (18.0 if sniper else 36.0) if mirando else (84.0 if eu.estado == "queda" else 68.0), minf(1.0, k * 1.4))
 
 
 func olhar(rel: Vector2) -> void:
 	var s := 0.0058 * float(perfil.sens)
 	if mirando:
 		s = 0.0058 * float(perfil.sens_mira) * camera.fov / 68.0 * 1.5
+	if travado:   # grudado: o dedo para cima puxa a mira, não a câmera
+		rel = Vector2(rel.x * 0.6, 0.0)
 	cam_giro -= rel.x * s
 	cam_alto = clampf(cam_alto - rel.y * s, -1.25, 0.7)
 
 
+# se o celular não aguentar, baixa os gráficos sozinho
+func _medir_lag(real: float) -> void:
+	if foto != "" or not perfil.auto or int(perfil.graficos) == 0 or not rodando:
+		lento_t = 0.0
+		return
+	lento_t = lento_t + real if Engine.get_frames_per_second() < 32 else maxf(0.0, lento_t - real)
+	if lento_t > 5.0:
+		lento_t = 0.0
+		perfil.graficos = int(perfil.graficos) - 1
+		salvar_perfil()
+		aplicar_graficos()
+		hud.avisar("Gráficos ajustados para rodar mais liso")
+
+
 func _process(delta: float) -> void:
+	_medir_lag(delta)
 	delta = minf(delta, 0.05)
 	tempo += delta
 	for i in itens:
+		if eu and not palco.visible:
+			i.no.visible = i.pos.distance_squared_to(camera.position) < 3600.0
+			if not i.no.visible:
+				continue
 		var g: Node3D = i.no.get_meta("giro")
 		g.rotation.y = tempo * 1.4
 		g.position.y = 0.5 + sin(tempo * 2.5 + i.pos.x) * 0.08
 	if palco.visible:
 		if boneco_lobby:
 			boneco_lobby.rotation.y = PI + sin(tempo * 0.4) * 0.25
-			M.posar(boneco_lobby, {"tempo": tempo, "pose": "pe"}, delta)
+			B.posar(boneco_lobby, {"tempo": tempo, "pose": "pe"}, delta)
 		vitrine.rotation.y += delta * 0.8
 		return
 	if not rodando or not eu:
 		return
 	if aviao:
 		aviao_t += delta / 26.0
-		aviao.position = aviao_de.lerp(aviao_ate, aviao_t)
+		aviao.position = aviao_de.lerp(aviao_ate, aviao_t) + Vector3(0, sin(tempo * 1.3) * 0.25, 0)
+		for h in aviao.get_meta("helices"):
+			h.rotate_z(delta * 28.0)
 		if aviao_t >= 1.0:
 			aviao.queue_free()
 			aviao = null
@@ -1220,8 +1317,6 @@ func _process(delta: float) -> void:
 			if not l.no.visible:
 				continue
 		_animar(l, delta)
-		if l != eu and l.vivo:
-			l.no.visible = l.pos.distance_to(eu.pos) < 180.0
 	if not rodando:
 		return
 	if not treino:
@@ -1340,13 +1435,20 @@ func _fotografar() -> void:
 	comecar()
 	await _esperar(5.0)
 	await _tirar("13-aviao")
+	print("DESENHOS_AVIAO=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	saltar(eu)
 	await _esperar(1.0)
+	cam_alto = -0.35
 	await _tirar("14-queda")
+	while eu.estado == "queda":
+		await _esperar(0.25)
+	await _esperar(0.8)
+	await _tirar("14b-paraquedas")
 	while eu.estado != "chao":
 		await _esperar(1.0)
 	await _esperar(1.0)
 	await _tirar("15-chao")
+	print("DESENHOS_CHAO=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	for v in [[0, Vector2(2, 8), 0.0], [1, Vector2(-105, -35), 0.0], [3, Vector2(-85, 120), 0.0]]:
 		eu.pos = Vector3(v[1].x, ilha.altura(v[1].x, v[1].y), v[1].y)
 		cam_giro = v[2]
