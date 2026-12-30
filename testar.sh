@@ -1,5 +1,7 @@
 set -x
 mkdir -p build/telas
+# abre o jogo sem tela no próprio computador e guarda qualquer erro de script
+timeout 120 "$RUNNER_TEMP/godot" --headless --path jogo --quit-after 900 > build/telas/godot.txt 2>&1 || echo "saiu com codigo $?" >> build/telas/godot.txt
 adb install build/teste.apk
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
