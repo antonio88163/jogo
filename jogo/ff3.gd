@@ -117,21 +117,47 @@ func _jogador(delta: float) -> void:
 	if eu.agacha or eu.deitado:
 		correndo_travado = false
 	super._jogador(delta)
-	# usando o kit dá para andar normal
-	if curando > 0.0 and eu.vivo and eu.estado == "chao" and not eu.agacha and not eu.deitado:
-		var mov := Basis(Vector3.UP, cam_giro) * Vector3(hud.direcao.x, 0, hud.direcao.y)
-		_mover(eu, mov * 1.8 * delta, 0.0)
+
+
+# a partida de verdade tem de 40 a 50 jogadores
+func _completar_partida() -> void:
+	var nomes: Array = NOMES.duplicate()
+	for n in NOMES:
+		nomes.append("%s 2" % n)
+	for i in range(TOTAL, randi_range(40, 50)):
+		var l := _novo_lutador(i, nomes)
+		l.no.visible = false
+		l.salta_em = randf_range(0.12, 0.85)
+
+
+# tela final com o total certo de jogadores
+func _fim(lugar: int) -> void:
+	var total_partida := lutadores.size()
+	super._fim(lugar)
+	if treino or total_partida <= TOTAL:
+		return
+	var ganhou := 40 + abates_partida * 25 + (total_partida - lugar) * 6 + (150 if lugar == 1 else 0)
+	perfil.xp = int(perfil.xp) + (total_partida - TOTAL) * 6
+	salvar_perfil()
+	hud.mostrar_fim(lugar, abates_partida, int(dano_partida), ganhou)
+	for n in hud.tela.find_children("*", "Label", true, false):
+		if n.text.contains("lugar de"):
+			n.text = "%dº lugar de %d" % [lugar, total_partida]
 
 
 func _process(delta: float) -> void:
-	if ui == null and visual != null:
+	super._process(delta)
+	# o ff2 monta o painel antigo: troca pelo novo (mochila em quadrados, SOCO e UPAR)
+	if ui != null and ui.get_script() != UI2:
+		ui.painel.queue_free()
+		ui.queue_free()
 		ui = UI2.new()
 		add_child(ui)
 		ui.instalar(self)
-	super._process(delta)
-	# a partida começou: espalha os itens de upgrade pelo mapa
-	if em_espera and esperando <= 0.0 and not treino:
+	# a partida começou: completa os jogadores e espalha os itens de upgrade
+	if em_espera and rodando and esperando <= 0.0 and not treino:
 		em_espera = false
+		_completar_partida()
 		var lugares: Array = ilha.lugares_loot.duplicate()
 		lugares.shuffle()
 		for i in mini(18, lugares.size()):
