@@ -1,24 +1,49 @@
-# ajustes por cima do main.gd: mira, corrida, recarga, avião, queda, gelo e placar
+# ajustes por cima do main.gd: mira, corrida, recarga, avião, queda, gelo, placar e HUD
 extends "res://main.gd"
 
+const Visual = preload("res://visual.gd")
 const ESPERA_AVIAO := 15.0
 const VOO := 26.0    # duração do voo usada no main.gd
+# id: [x, y (fração da tela), tamanho, opacidade]
+const LAYOUT := {
+	"mapa": [0.075, 0.14, 180, 0.95], "vida": [0.50, 0.945, 430, 1.0],
+	"arma0": [0.41, 0.845, 140, 0.95], "arma1": [0.50, 0.845, 140, 0.95], "arma2": [0.59, 0.845, 140, 0.95],
+	"joy": [0.125, 0.72, 215, 0.9], "correr": [0.145, 0.49, 74, 0.85], "fogo2": [0.055, 0.52, 92, 0.8],
+	"mochila": [0.235, 0.90, 84, 0.95], "kit": [0.31, 0.90, 84, 0.95], "gelo": [0.665, 0.86, 88, 0.95],
+	"fogo": [0.815, 0.66, 170, 1.0], "mira": [0.925, 0.42, 96, 0.95], "pular": [0.935, 0.62, 102, 0.95],
+	"recarga": [0.735, 0.87, 88, 0.95], "agachar": [0.865, 0.87, 90, 0.95], "deitar": [0.94, 0.86, 90, 0.95],
+}
 
-var grude_t := 0.0
-var puxada_antes := 0.0
 var frente_t := 0.0
 var placar: Label
 var faixa: Label
 var abates_vistos := 0
+var visual: Node
+var quadros := 0
 
 
 func _ready() -> void:
 	super._ready()
+	ambiente.adjustment_saturation = 1.28
+	ambiente.adjustment_contrast = 1.1
 	var c := CanvasLayer.new()
 	c.layer = 15
 	add_child(c)
-	placar = _letreiro(c, 8.0, 34, Color.WHITE)
-	faixa = _letreiro(c, 140.0, 46, Color("ffd23f"))
+	placar = _letreiro(c, 8.0, 28, Color.WHITE)
+	var fundo := StyleBoxFlat.new()
+	fundo.bg_color = Color(0.04, 0.06, 0.1, 0.75)
+	fundo.set_corner_radius_all(14)
+	fundo.border_color = Color(1.0, 0.62, 0.18)
+	fundo.border_width_bottom = 3
+	fundo.content_margin_left = 24
+	fundo.content_margin_right = 24
+	fundo.content_margin_top = 4
+	fundo.content_margin_bottom = 4
+	placar.add_theme_stylebox_override("normal", fundo)
+	placar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	placar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	placar.offset_top = 8.0
+	faixa = _letreiro(c, 130.0, 44, Color("ffd23f"))
 	faixa.modulate.a = 0.0
 
 
@@ -29,7 +54,7 @@ func _letreiro(pai: Node, y: float, tam: int, cor: Color) -> Label:
 	l.add_theme_font_size_override("font_size", tam)
 	l.add_theme_color_override("font_color", cor)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	l.add_theme_constant_override("outline_size", 9)
+	l.add_theme_constant_override("outline_size", 7)
 	pai.add_child(l)
 	l.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	l.offset_top = y
@@ -37,28 +62,12 @@ func _letreiro(pai: Node, y: float, tam: int, cor: Color) -> Label:
 	return l
 
 
-func travar() -> void:
-	grude_t = 0.0
-	puxada_antes = 0.0
-	super.travar()
-
-
-# gruda só um instante; puxando o dedo para cima (capa) continua grudado
-func _alvo_da_mira(de: Vector3, dir: Vector3) -> Lutador:
-	if grude_t > 0.22:
-		return null
-	var quem: Lutador = super._alvo_da_mira(de, dir)
-	if quem and dir.angle_to(quem.pos + Vector3(0, _altura_corpo(quem) * 0.66, 0) - de) > 0.1:
-		return null
-	return quem
-
-
+# puxando o dedo: sobe do peito para a cabeça e para ali (não passa por cima)
 func _puxar_mira(de: Vector3, o: Lutador, delta: float) -> Vector3:
-	var k: float = hud.puxada / 55.0
-	var alto: float = lerpf(0.66, 0.93, minf(k, 1.0)) + maxf(0.0, k - 3.0) * 0.12
-	var ponto: Vector3 = o.pos + Vector3(0, _altura_corpo(o) * alto, 0)
+	var k: float = clampf(hud.puxada / 45.0, 0.0, 1.0)
+	var ponto: Vector3 = o.pos + Vector3(0, _altura_corpo(o) * lerpf(0.66, 0.92, k), 0)
 	var v: Vector3 = ponto - camera.global_position
-	var f: float = 1.0 - exp(-delta * 10.0)
+	var f: float = 1.0 - exp(-delta * 20.0)
 	cam_giro = lerp_angle(cam_giro, atan2(-v.x, -v.z), f)
 	cam_alto = lerpf(cam_alto, atan2(v.y, Vector2(v.x, v.z).length()), f)
 	eu.giro = cam_giro
@@ -72,14 +81,6 @@ func _jogador(delta: float) -> void:
 		if resta <= 0.0:
 			saltar(eu)
 		return
-	if hud.atirando:
-		grude_t += delta
-		if hud.puxada > puxada_antes + 2.0:
-			grude_t = minf(grude_t, 0.08)
-		puxada_antes = hud.puxada
-	else:
-		grude_t = 0.0
-		puxada_antes = 0.0
 	# direcional todo para a frente por meio segundo: passa a correr sozinho
 	if hud.dedo_joy >= 0 and hud.direcao.y < -0.92:
 		frente_t += delta
@@ -125,14 +126,14 @@ func _ferir_barreira(p: Vector3, dano: float) -> void:
 		tocar_som("golpe")
 
 
-func _botoes_maiores() -> void:
-	# só aumenta o layout padrão; quem ajustou os botões fica como está
+# aplica o layout organizado (e de novo quando apertar PADRÃO)
+func _arrumar_hud() -> void:
 	var h: Dictionary = perfil.hud
-	if not h.has("fogo") or int(h["fogo"][2]) != 164:
+	var padrao_antigo: bool = h.has("fogo") and int(h["fogo"][2]) == 164
+	if perfil.has("hud_v4") and not h.is_empty() and not padrao_antigo:
 		return
-	for id in ["fogo", "fogo2", "mira", "pular", "recarga", "gelo", "kit", "mochila", "agachar", "deitar"]:
-		if h.has(id):
-			h[id][2] = h[id][2] * 1.14
+	perfil["hud_v4"] = true
+	perfil.hud = LAYOUT.duplicate(true)
 	salvar_perfil()
 	hud.aplicar_layout()
 
@@ -141,7 +142,17 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if hud == null or placar == null:
 		return
-	_botoes_maiores()
+	quadros += 1
+	# espera o melhorias.gd montar a parte dele antes de trocar o visual
+	if quadros < 3:
+		return
+	_arrumar_hud()
+	if visual == null:
+		visual = Visual.new()
+		add_child(visual)
+		visual.instalar(self)
+		hud.rotulo_zona.position = Vector2(24, 208)
+		hud.feed.position = Vector2(24, 238)
 	var jogando: bool = rodando and eu != null and hud.raiz.visible and not hud.editando
 	placar.visible = jogando
 	faixa.visible = jogando
