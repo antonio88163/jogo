@@ -2,7 +2,7 @@
 extends "res://nivel.gd"
 
 var glad := 0          # 0 = normal, 1 = 1x1, 2 = 2x2
-var placar: Label
+var quadro_time: Label
 
 
 func _aliado(l: Lutador) -> bool:
@@ -126,16 +126,16 @@ func _process(delta: float) -> void:
 
 
 func _equipe_na_partida() -> void:
-	if placar == null:
+	if quadro_time == null:
 		var camada := CanvasLayer.new()
 		add_child(camada)
-		placar = Label.new()
-		placar.position = Vector2(14, 250)
-		placar.add_theme_font_size_override("font_size", 19)
-		placar.add_theme_color_override("font_outline_color", Color.BLACK)
-		placar.add_theme_constant_override("outline_size", 7)
-		camada.add_child(placar)
-	placar.visible = false
+		quadro_time = Label.new()
+		quadro_time.position = Vector2(14, 250)
+		quadro_time.add_theme_font_size_override("font_size", 19)
+		quadro_time.add_theme_color_override("font_outline_color", Color.BLACK)
+		quadro_time.add_theme_constant_override("outline_size", 7)
+		camada.add_child(quadro_time)
+	quadro_time.visible = false
 	if not rodando or treino or em_espera or eu == null or lutadores.size() < 2:
 		return
 	var social: Dictionary = perfil.get("social", {})
@@ -155,8 +155,8 @@ func _equipe_na_partida() -> void:
 			continue
 		quantos += 1
 		texto += "%d  %s  %s\n" % [quantos, "Você" if l == eu else str(l.nome), str(int(l.vida)) if l.vivo else "caído"]
-	placar.text = "EQUIPE (%d)\n%s" % [quantos, texto]
-	placar.visible = true
+	quadro_time.text = "EQUIPE (%d)\n%s" % [quantos, texto]
+	quadro_time.visible = true
 	if inimigos == 0 and eu.vivo:
 		tocar_som("vitoria")
 		_fim(1)
