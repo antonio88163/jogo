@@ -1,11 +1,26 @@
-# card de perfil do lobby e tela de perfil (autoload)
+# card de perfil, tela de perfil e boneco que gira com o dedo (autoload)
 extends Node
+
+var giro := 0.0
+
+
+func _ready() -> void:
+	process_priority = 100   # roda depois do jogo, para o giro valer
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventScreenDrag:
+		var jogo = get_tree().current_scene
+		if jogo and jogo.palco.visible and jogo.hud.tela.has_node("CardPerfil"):
+			giro += ev.relative.x * 0.01
 
 
 func _process(_delta: float) -> void:
 	var jogo = get_tree().current_scene
 	if jogo == null or not ("hud" in jogo) or jogo.hud == null:
 		return
+	if jogo.palco.visible and is_instance_valid(jogo.boneco_lobby):
+		jogo.boneco_lobby.rotation.y = PI + giro
 	var tela = jogo.hud.tela
 	if not is_instance_valid(tela) or not tela.visible or tela.has_node("CardPerfil"):
 		return
@@ -28,7 +43,7 @@ func _process(_delta: float) -> void:
 	_foto(jogo, b, Vector2(8, 8), 112.0)
 	_texto(jogo, b, _nick(jogo), 30, Color.WHITE, Vector2(136, 18))
 	_texto(jogo, b, "Toca pra ver teu perfil", 16, Color("9fb0c8"), Vector2(136, 62))
-	_barra(b, Vector2(136, 98), 290.0, int(jogo.perfil.xp) % 300)
+	_barra(jogo, b, Vector2(136, 98), 290.0)
 
 
 func _nick(jogo) -> String:
@@ -67,9 +82,10 @@ func _foto(jogo, pai: Control, p: Vector2, lado: float) -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
-func _barra(pai: Control, p: Vector2, largura: float, xp: int) -> void:
+func _barra(jogo, pai: Control, p: Vector2, largura: float) -> void:
+	var d: Array = jogo.nivel_de(int(jogo.perfil.xp))
 	_quadro(pai, p, Vector2(largura, 10), Color(1, 1, 1, 0.14), 4)
-	_quadro(pai, p, Vector2(largura * xp / 300.0, 10), Color("ff9d2e"), 4)
+	_quadro(pai, p, Vector2(largura * float(d[1]) / float(d[2]), 10), Color("ff9d2e"), 4)
 
 
 func _abrir(jogo) -> void:
@@ -80,9 +96,10 @@ func _abrir(jogo) -> void:
 	caixa.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	_foto(jogo, caixa, Vector2(30, 30), 160.0)
 	_texto(jogo, caixa, _nick(jogo), 40, Color.WHITE, Vector2(220, 46))
-	var xp := int(jogo.perfil.xp) % 300
-	_texto(jogo, caixa, "Nível %d   •   %d / 300 XP" % [jogo.nivel(), xp], 20, Color("ffd36b"), Vector2(220, 112))
-	_barra(caixa, Vector2(220, 154), 390.0, xp)
+	var d: Array = jogo.nivel_de(int(jogo.perfil.xp))
+	var t := "Nível 100 (máximo)" if d[0] >= 100 else "Nível %d   •   %d / %d XP" % d
+	_texto(jogo, caixa, t, 20, Color("ffd36b"), Vector2(220, 112))
+	_barra(jogo, caixa, Vector2(220, 154), 390.0)
 	var dados := [["Partidas", int(jogo.perfil.partidas)], ["Vitórias", int(jogo.perfil.vitorias)], ["Abates", int(jogo.perfil.abates)]]
 	for i in 3:
 		var q := _quadro(caixa, Vector2(30 + i * 200, 240), Vector2(180, 140), Color(1, 1, 1, 0.07), 10)
