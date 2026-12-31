@@ -2,7 +2,7 @@
 extends "res://main.gd"
 
 const Visual = preload("res://visual.gd")
-const ESPERA_AVIAO := 15.0
+const ESPERA_AVIAO := 16.0
 const VOO := 26.0    # duração do voo usada no main.gd
 # id: [x, y (fração da tela), tamanho, opacidade]
 const LAYOUT := {

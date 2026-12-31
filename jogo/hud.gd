@@ -18,9 +18,10 @@ const PADRAO := {
 const NOMES_HUD := {"joy": "Direcional", "correr": "Correr", "fogo": "Atirar", "fogo2": "Atirar (esquerda)", "mira": "Mira", "pular": "Pular",
 	"agachar": "Agachar", "deitar": "Deitar", "recarga": "Recarregar", "gelo": "Barreira", "kit": "Curar", "mochila": "Mochila",
 	"arma0": "Arma 1", "arma1": "Arma 2", "arma2": "Pistola", "vida": "Barra de vida", "mapa": "Minimapa"}
-const PROPORCAO := {"arma0": 0.46, "arma1": 0.46, "arma2": 0.46, "vida": 0.12}
+const PROPORCAO := {"arma0": 0.72, "arma1": 0.72, "arma2": 0.72, "vida": 0.12}
 
 var jogo
+var _fotos := {}
 var tela: Control      # menus
 var raiz: Control      # controles da partida
 var janela: Control    # mochila aberta
@@ -195,6 +196,13 @@ func _rotulo(c: Control, p: Vector2, t: String, tam: int, cor := Color.WHITE, la
 
 
 func silhueta(c: CanvasItem, tipo: String, o: Vector2, k: float, cor: Color) -> void:
+	var foto := "res://icones/%s.png" % tipo
+	if not _fotos.has(tipo) and ResourceLoader.exists(foto):
+		_fotos[tipo] = load(foto)    # guardada: sem isso a imagem some e fica um quadrado branco
+	if _fotos.has(tipo):
+		var tam := Vector2(100, 40) * k
+		c.draw_texture_rect(_fotos[tipo], Rect2(o - tam / 2, tam), false, Color(1, 1, 1, cor.a))
+		return
 	# desenho da arma numa grade de 100 x 40, centrada em o
 	var partes := {
 		"pistola": [[30, 8, 40, 10], [34, 18, 12, 18], [46, 18, 10, 4]],
@@ -796,8 +804,10 @@ func _process(delta: float) -> void:
 	rotulo_zona.text = "FORA DA ZONA!" if fora else ("" if jogo.treino or jogo.fase >= jogo.FASES.size() else "%s %ds" % ["Fechando" if jogo.fechando else "Zona fecha em", ceili(jogo.fase_t)])
 	rotulo_zona.modulate = Color(1, 0.4, 0.35) if fora else Color.WHITE
 	for id in PADRAO:
-		botoes[id].visible = no_chao or id == "mapa" or (id == "joy" and e.estado != "aviao")
+		botoes[id].visible = (no_chao and (id != "mira" or jogo.tem_mira())) or id == "mapa" or (id == "joy" and e.estado != "aviao")
 		botoes[id].queue_redraw()
+	if jogo.mirando and not jogo.tem_mira():
+		jogo.mirando = false
 	saltar_b.visible = e.estado == "aviao"
 	trocar.visible = no_chao and not jogo.perto.is_empty()
 	if trocar.visible:

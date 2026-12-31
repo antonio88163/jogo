@@ -17,6 +17,16 @@ func _bate_no_gelo(l: Lutador, ate: Vector3) -> Variant:
 	return achou
 
 
+# arma: [perto (dano cheio), longe, quanto sobra lá longe]
+const QUEDA := {"pistola": [10.0, 40.0, 0.4], "smg": [14.0, 45.0, 0.45], "rifle": [35.0, 100.0, 0.65],
+	"escopeta": [6.0, 24.0, 0.25], "sniper": [200.0, 220.0, 1.0]}
+
+
+static func queda_dano(arma: String, d: float) -> float:
+	var q: Array = QUEDA[arma]
+	return lerpf(1.0, q[2], clampf((d - q[0]) / (q[1] - q[0]), 0.0, 1.0))
+
+
 func _atirar(l: Lutador, de: Vector3, dir: Vector3, mira: float) -> void:
 	var k := l.atual
 	if k < 0 or l.espera > 0 or l.recarga > 0:
@@ -55,7 +65,7 @@ func _atirar(l: Lutador, de: Vector3, dir: Vector3, mira: float) -> void:
 			_ferir_barreira(gelo, a.dano)
 		elif quem:
 			var cabeca: bool = not quem.deitado and ponto.y > quem.pos.y + _altura_corpo(quem) - 0.3
-			var dano: float = a.dano * (1.7 if cabeca else 1.0)
+			var dano: float = a.dano * (1.7 if cabeca else 1.0) * queda_dano(l.armas[k], l.pos.distance_to(quem.pos))
 			if l != eu:
 				dano *= [0.35, 0.55, 0.8][int(perfil.dificuldade)]
 			if cabeca and quem.capacete > 0.0:

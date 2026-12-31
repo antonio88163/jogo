@@ -839,7 +839,9 @@ func _mover(l: Lutador, passo: Vector3, delta: float, pular := false) -> bool:
 	var bateu := false
 	for eixo in [Vector3(passo.x, 0, 0), Vector3(0, 0, passo.z)]:
 		var p: Vector3 = l.pos + eixo
-		if absf(p.x) > Ilha.LADO / 2 - 2 or absf(p.z) > Ilha.LADO / 2 - 2 or ilha.altura(p.x, p.z) < -0.6:
+		# o jogador entra na água e sai quando quiser; bot só anda para o raso
+		var fundo: float = ilha.altura(p.x, p.z)
+		if absf(p.x) > Ilha.LADO / 2 - 2 or absf(p.z) > Ilha.LADO / 2 - 2 or (l != eu and fundo < -0.6 and fundo < ilha.altura(l.pos.x, l.pos.z)):
 			bateu = true
 		elif ilha.bloqueado(p, 0.32) and not ilha.bloqueado(l.pos, 0.32):
 			bateu = true
@@ -909,7 +911,7 @@ func _animar(l: Lutador, delta: float) -> void:
 		pose = "queda"
 	elif l.estado == "paraquedas":
 		pose = "paraquedas"
-	elif l.pos.y > ilha.altura(l.pos.x, l.pos.z) + 0.25:
+	elif l.pos.y > maxf(ilha.altura(l.pos.x, l.pos.z), -0.5) + 0.25:
 		pose = "ar"
 	elif l.deitado:
 		pose = "deitado"
@@ -1204,6 +1206,11 @@ func _zona(delta: float) -> void:
 			ferir(l, dano * delta)
 			if not rodando:
 				return
+
+
+# só algumas armas têm o botão de mira
+func tem_mira() -> bool:
+	return eu != null and eu.atual >= 0 and eu.armas[eu.atual] in ["smg", "rifle", "sniper"]
 
 
 func luneta() -> bool:

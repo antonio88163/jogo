@@ -52,6 +52,14 @@ func _bruta(x: float, z: float) -> float:
 	return lerpf(h, -5.0, smoothstep(0.82, 1.02, d))
 
 
+func na_rua(p: Vector3) -> bool:
+	var q := Vector2(p.x, p.z)
+	for r in RUAS:
+		if Geometry2D.get_closest_point_to_segment(q, VILAS[r[0]][0], VILAS[r[1]][0]).distance_to(q) < 4.6:
+			return true
+	return false
+
+
 func altura(x: float, z: float) -> float:
 	var passo := LADO / N
 	var fx := clampf((x + LADO / 2) / passo, 0.0, N - 0.001)

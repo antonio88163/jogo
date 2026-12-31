@@ -44,7 +44,7 @@ func _animar(l: Lutador, delta: float) -> void:
 		return
 	var j: Dictionary = l.no.get_meta("j")
 	var sk: Skeleton3D = j.sk
-	var no_ar: bool = l.pos.y > ilha.altura(l.pos.x, l.pos.z) + 0.25
+	var no_ar: bool = l.pos.y > maxf(ilha.altura(l.pos.x, l.pos.z), -0.5) + 0.25
 	_dobra = move_toward(_dobra, 1.0 if no_ar else 0.0, delta * 6.0)
 	if _dobra > 0.0:
 		B._apontar(sk, j["DEF-thigh.L"], Vector3(0.1, -0.5, 0.85), _dobra)

@@ -623,7 +623,8 @@ static func posar(p: Node3D, e: Dictionary, delta: float) -> void:
 			_tocar(p, ap, "Jump", 1.0, 0.12)
 			p.set_meta("chao", 0.3)
 		"deitado":
-			_tocar(p, ap, "Swim_Fwd", vel * 0.8, 0.3)
+			# parado a troca é na hora: com ritmo zero a mistura nunca termina e ele ficava agachado
+			_tocar(p, ap, "Swim_Fwd", vel * 0.8 if vel > 0.1 else 0.0, 0.3 if vel > 0.1 else 0.0)
 			altura = -0.78
 			deita = 1.0
 		"agachado":
@@ -738,3 +739,22 @@ static func posar(p: Node3D, e: Dictionary, delta: float) -> void:
 		var bate := sin(t * 8.0) * 0.04
 		_braco(j, "R", Vector3(-0.04, 1.1 + bate, 0.32) + Vector3(0, y, 0), Vector3(-1, -0.4, -0.3))
 		_braco(j, "L", Vector3(0.06, 1.14 - bate, 0.3) + Vector3(0, y, 0), Vector3(1, -0.4, -0.3))
+	if pose == "agachado" or pose == "deitado":
+		_fora_do_chao(r, sk)
+
+
+# sobe o boneco o que precisar para nada ficar enterrado
+static func _fora_do_chao(r: Node3D, sk: Skeleton3D) -> void:
+	var rel := Transform3D.IDENTITY
+	var n: Node3D = sk
+	while n != r:
+		rel = n.transform * rel
+		n = n.get_parent()
+	var falta := 0.0
+	for par in [["foot.L", 0.09], ["foot.R", 0.09], ["toe.L", 0.04], ["toe.R", 0.04], ["shin.L", 0.09], ["shin.R", 0.09],
+			["hips", 0.15], ["spine.002", 0.17], ["hand.L", 0.05], ["hand.R", 0.05], ["head", 0.12]]:
+		var b := sk.find_bone("DEF-" + par[0])
+		if b >= 0:
+			var y: float = (r.transform * (rel * sk.get_bone_global_pose(b).origin)).y
+			falta = maxf(falta, float(par[1]) - y)
+	r.position.y += falta

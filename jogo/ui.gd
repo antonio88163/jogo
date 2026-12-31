@@ -50,7 +50,7 @@ func _arma(k: int, c: Control) -> void:
 
 
 func _quadro(i: int) -> Rect2:
-	return Rect2(painel.size.x * 0.735 - 74 + i * 115, painel.size.y * 0.255 + 42, 110, 72)
+	return Rect2(painel.size.x * 0.735 - 74 + i * 115, painel.size.y * 0.255 + 60, 110, 72)
 
 
 # arma na mão em cima; loot nos quadrados de baixo
