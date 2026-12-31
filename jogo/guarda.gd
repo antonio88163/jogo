@@ -17,6 +17,23 @@ func _v(jogo, chave: String) -> int:
 	return int(prova.get(chave, jogo.perfil.get(chave, 0)))
 
 
+# sombra e luz que desenham o peitoral e o abdômen na pele
+func _musculo(u: float, h: float) -> float:
+	if u > 0.1 or h < 0.57 or h > 0.775:
+		return 1.0
+	if h > 0.685 and absf(h - (0.695 + u * u * 1.6)) < 0.011:
+		return 0.62
+	if u < 0.007:
+		return 0.7
+	if h > 0.71 and h < 0.755 and u > 0.02 and u < 0.075:
+		return 1.12
+	if h < 0.68 and u < 0.052:
+		if fmod(h - 0.57, 0.035) < 0.008 or u > 0.044:
+			return 0.72
+		return 1.08
+	return 1.0
+
+
 func _pintar(jogo, p: Node3D, _roupa: int, _cabelo: int, _pele: int) -> void:
 	var chave := "%d-%d-%d-%d-%d" % [_v(jogo, "camisa"), _v(jogo, "calcao"), _v(jogo, "sapato"), _v(jogo, "cabelo") % 5, _v(jogo, "pele") % 4]
 	if not p.has_meta("novo") or str(p.get_meta("roupa", "")) == chave:
@@ -28,6 +45,7 @@ func _pintar(jogo, p: Node3D, _roupa: int, _cabelo: int, _pele: int) -> void:
 		var pos: PackedVector3Array = d[Mesh.ARRAY_VERTEX]
 		var cores: PackedColorArray = d[Mesh.ARRAY_COLOR]
 		var caixa: AABB = base.get_aabb()
+		var meio: Vector3 = caixa.get_center()
 		var camisa: Array = PECAS.camisa[_v(jogo, "camisa") % 8]
 		var calca: Array = PECAS.calcao[_v(jogo, "calcao") % 8]
 		var pe: Array = PECAS.sapato[_v(jogo, "sapato") % 5]
@@ -45,12 +63,15 @@ func _pintar(jogo, p: Node3D, _roupa: int, _cabelo: int, _pele: int) -> void:
 			elif c.s > 0.22 and c.r > c.b and c.v > 0.45:
 				if h < 0.3 and calca[2] == "longa":
 					pintar = calca[1]
-				elif h > 0.49 and h < 0.8 and camisa[2] == "longa" and absf(pos[i].x - caixa.get_center().x) > caixa.size.x * 0.25:
+				elif h > 0.49 and h < 0.8 and camisa[2] == "longa" and absf(pos[i].x - meio.x) > caixa.size.x * 0.25:
 					pintar = camisa[1]
 				else:
 					cores[i] = c * tom
 			elif claro and h < 0.09:
-				if pe[2] == "sem" or (pe[2] == "sandalia" and h > 0.025 and not (h > 0.045 and h < 0.06)):
+				# sandália: sola e duas tiras, o resto é o pé
+				var frente: float = (pos[i].z - meio.z) / caixa.size.y
+				var tira: bool = h < 0.02 or (frente > 0.015 and frente < 0.032) or (frente > 0.062 and frente < 0.078)
+				if pe[2] == "sem" or (pe[2] == "sandalia" and not tira):
 					pelado = true
 				else:
 					pintar = pe[1]
@@ -65,7 +86,10 @@ func _pintar(jogo, p: Node3D, _roupa: int, _cabelo: int, _pele: int) -> void:
 				else:
 					cores[i] = Color(str(calca[1]))
 			if pelado:
-				cores[i] = nu
+				var f := 1.0
+				if camisa[2] == "sem" and pos[i].z > meio.z:
+					f = _musculo(absf(pos[i].x - meio.x) / caixa.size.y, h)
+				cores[i] = Color(nu.r * f, nu.g * f, nu.b * f)
 			elif pintar != "":
 				var alvo := Color(pintar)
 				var luz: float = maxf(c.v, 0.85)
@@ -166,15 +190,16 @@ func _process(delta: float) -> void:
 	jogo.camera.look_at(jogo.palco.position + Vector3(lado, 1.05, 0))
 
 
-# quantos pontos cada patente pede
+# quantos pontos cada patente pede, em duas fileiras
 func _patentes(jogo, caixa: Control) -> void:
-	var fila := HBoxContainer.new()
+	var fila := GridContainer.new()
 	fila.name = "Patentes"
-	fila.position = Vector2(20, 560)
-	fila.add_theme_constant_override("separation", 4)
+	fila.columns = 5
+	fila.position = Vector2(20, 540)
+	fila.add_theme_constant_override("h_separation", 4)
 	caixa.add_child(fila)
-	var pontos := [0, 360, 900, 1620, 2520, 3600, 4860]
-	for i in 7:
-		var l: Label = jogo.hud.texto(fila, "%s\n%d pts" % [Rank.NOMES[i], pontos[i]], 15, Color(str(Rank.CORES[i])))
-		l.custom_minimum_size = Vector2(82, 60)
+	var pontos := [0, 360, 900, 1620, 2520, 3600, 4860, 6300, 7920, 9720]
+	for i in 10:
+		var l: Label = jogo.hud.texto(fila, "%s\n%d pts" % [Rank.NOMES[i], pontos[i]], 14, Color(str(Rank.CORES[i])))
+		l.custom_minimum_size = Vector2(112, 48)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
