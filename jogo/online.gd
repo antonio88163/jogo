@@ -2,7 +2,7 @@
 extends Node
 
 # endereço do servidor no Cloudflare (wss://...). Vazio = online desligado
-const SERVIDOR := ""
+const SERVIDOR := "wss://ilha-final.contestancont.workers.dev"
 
 signal mudou
 
