@@ -10,6 +10,7 @@ config/icon="res://icone.png"
 Melhorias="*res://melhorias.gd"
 Novidades="*res://novidades.gd"
 Pernas="*res://pernas.gd"
+Conta="*res://conta.gd"
 
 [display]
 window/size/viewport_width=1280
