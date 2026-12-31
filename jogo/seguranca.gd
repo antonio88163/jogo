@@ -5,7 +5,7 @@ const J = preload("res://main.gd")
 const B = preload("res://boneco.gd")
 const M = preload("res://modelos.gd")
 const ARQUIVO := "user://aparelho.cfg"
-const INTERVALO := 5.0
+const INTERVALO := 15.0   # de quanto em quanto confere se outro aparelho entrou
 
 var dono := ""        # uid que este aparelho assumiu
 var codigo := ""      # marca deste login
@@ -13,6 +13,8 @@ var limpar := false   # partida acabou: apagar da nuvem
 var retomar := true
 var esperar := false  # login novo: dá tempo do outro aparelho salvar
 var jogava := false
+var gravar := false   # chegou um momento-chave: salvar a partida
+var marco := ""
 var ocupado := false
 var relogio := 0.0
 var visto := -100000  # última vez que a nuvem confirmou este aparelho
@@ -43,6 +45,8 @@ func _esquecer() -> void:
 	codigo = ""
 	limpar = false
 	jogava = false
+	gravar = false
+	marco = ""
 	retomar = true
 	DirAccess.remove_absolute(ARQUIVO)
 
@@ -62,9 +66,18 @@ func _process(delta: float) -> void:
 	var em_partida: bool = jogo.rodando and not jogo.treino
 	if jogava and not em_partida:   # morreu, venceu ou saiu: não volta
 		limpar = true
+		gravar = false
+		marco = ""
 		relogio = 0.0
 		_guardar()
 	jogava = em_partida
+	# momentos-chave: início, sair do chão ou pousar, e cada fase da zona
+	if em_partida and jogo.eu:
+		var agora := "%s|%d" % [jogo.eu.estado == "chao", jogo.fase]
+		if agora != marco:
+			marco = agora
+			gravar = true
+			relogio = 0.0
 	relogio -= delta
 	if relogio <= 0.0:
 		_ciclo()
@@ -87,6 +100,10 @@ func _ciclo() -> void:
 	ocupado = true
 	relogio = INTERVALO
 	if await Conta._renovar():
+		# quem morreu apaga na hora, mesmo que outro aparelho já tenha entrado
+		if limpar and await _escrever("partidas", "dados", ""):
+			limpar = false
+			_guardar()
 		var meu := false
 		if dono != str(Conta.sessao.uid):   # acabou de entrar: assume a conta
 			var novo := "%d-%d" % [Time.get_unix_time_from_system(), randi()]
@@ -109,17 +126,14 @@ func _ciclo() -> void:
 		if meu:
 			visto = Time.get_ticks_msec()
 			var jogo := get_tree().current_scene
-			if limpar:
-				if await _escrever("partidas", "dados", ""):
-					limpar = false
-					_guardar()
-			elif retomar:
+			if retomar and not limpar:
 				if Conta.camada == null:
 					await _retomar()
 				else:
 					relogio = 1.0
-			elif jogo.rodando and not jogo.treino:
-				await _escrever("partidas", "dados", _foto(jogo))
+			elif gravar and jogo.rodando and not jogo.treino:
+				if await _escrever("partidas", "dados", _foto(jogo)):
+					gravar = false
 	ocupado = false
 
 
@@ -128,7 +142,7 @@ func _expulsar() -> void:
 	var jogo := get_tree().current_scene
 	jogava = false
 	# aparelho que ficou parado em segundo plano tem partida velha: não grava por cima
-	if jogo.rodando and not jogo.treino and Time.get_ticks_msec() - visto < 12000:
+	if jogo.rodando and not jogo.treino and Time.get_ticks_msec() - visto < int(INTERVALO * 1000) + 7000:
 		var dados := _foto(jogo)
 		jogo.rodando = false
 		await _escrever("partidas", "dados", dados)
@@ -189,12 +203,14 @@ func _retomar() -> void:
 		retomar = false
 		return
 	_abrir("Conectando...")
-	if esperar:
-		await get_tree().create_timer(8.0).timeout
-		esperar = false
 	var r: Array = await Conta._pedir(HTTPClient.METHOD_GET, _url("partidas"))
+	# tem partida em andamento: espera o outro aparelho salvar e lê de novo
+	if esperar and r[0] == 200 and _ler(r, "dados") != "":
+		await get_tree().create_timer(INTERVALO + 3.0).timeout
+		r = await Conta._pedir(HTTPClient.METHOD_GET, _url("partidas"))
 	if r[0] == 200 or r[0] == 404:
 		retomar = false
+		esperar = false
 		var d = JSON.parse_string(_ler(r, "dados")) if r[0] == 200 and _ler(r, "dados") != "" else null
 		if d is Dictionary:
 			_montar(jogo, d)
