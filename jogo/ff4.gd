@@ -11,8 +11,35 @@ func _novo_lutador(i: int, nomes: Array) -> Lutador:
 	if i == 0:
 		var bt: Control = hud.botoes.get("gelo")
 		if bt and not bt.draw.is_connected(_icone_gelo):
-			bt.draw.connect(_icone_gelo.bind())
+			bt.draw.connect(_icone_gelo)
 	return l
+
+
+func _mochila_nova(no: Node3D) -> void:
+	for c in no.get_children():
+		c.queue_free()
+	var g := Node3D.new()
+	var lona := Color("2f3a2a")
+	var escuro := Color("1b2019")
+	var friso := Color("e0892a")
+	# corpo com topo e fundo arredondados
+	M.cubo(g, Vector3(0.25, 0.27, 0.13), Vector3(0, 0, -0.02), lona)
+	for y in [0.135, -0.135]:
+		M.tubo(g, 0.065, 0.065, 0.25, Vector3(0, y, -0.02), lona).rotation.z = PI / 2
+	# bolso da frente com zíper e fivelas
+	M.cubo(g, Vector3(0.19, 0.14, 0.05), Vector3(0, -0.06, -0.105), escuro)
+	M.cubo(g, Vector3(0.17, 0.012, 0.055), Vector3(0, -0.01, -0.108), friso)
+	for s in [-1.0, 1.0]:
+		M.cubo(g, Vector3(0.028, 0.2, 0.012), Vector3(0.065 * s, 0.07, -0.09), escuro)
+		M.cubo(g, Vector3(0.04, 0.03, 0.02), Vector3(0.065 * s, 0.035, -0.095), Color("9aa0a8"))
+		# bolsos do lado e alças
+		M.tubo(g, 0.042, 0.042, 0.16, Vector3(0.155 * s, -0.06, -0.02), escuro)
+		M.cubo(g, Vector3(0.04, 0.3, 0.016), Vector3(0.1 * s, 0.05, 0.33), escuro)
+	# saco de dormir enrolado em cima
+	M.tubo(g, 0.052, 0.052, 0.3, Vector3(0, 0.235, -0.02), Color("8a7650")).rotation.z = PI / 2
+	for s in [-1.0, 1.0]:
+		M.tubo(g, 0.056, 0.056, 0.025, Vector3(0.085 * s, 0.235, -0.02), escuro).rotation.z = PI / 2
+	no.add_child(M.fundir(g))
 
 
 # cinto, bolsas, ombreiras, gola, joelheiras, cotoveleiras e botas
@@ -36,7 +63,8 @@ func _detalhes(no: Node3D) -> void:
 		M.cubo(q, Vector3(0.07, 0.085, 0.05), Vector3(0.11 * s, 0.96, 0.1), escuro)
 		M.cubo(q, Vector3(0.072, 0.022, 0.054), Vector3(0.11 * s, 0.998, 0.102), couro)
 		M.bola(pecas["upper_arm." + lado], 0.072, Vector3(0.2 * s, 1.43, -0.01), escuro).scale = Vector3(1.0, 0.8, 1.05)
-		M.bola(pecas["forearm." + lado], 0.048, no.to_local(no.to_global(Vector3.ZERO)) + sk.get_bone_global_rest(sk.find_bone("DEF-forearm." + lado)).origin, escuro)
+		var cotovelo: Vector3 = sk.get_bone_global_rest(sk.find_bone("DEF-forearm." + lado)).origin
+		M.bola(pecas["forearm." + lado], 0.048, cotovelo, escuro)
 		var joelho: Vector3 = sk.get_bone_global_rest(sk.find_bone("DEF-shin." + lado)).origin
 		var pe: Vector3 = sk.get_bone_global_rest(sk.find_bone("DEF-foot." + lado)).origin
 		M.bola(pecas["shin." + lado], 0.07, joelho + Vector3(0, -0.01, 0.045), escuro).scale = Vector3(1.0, 1.25, 0.6)
@@ -46,7 +74,6 @@ func _detalhes(no: Node3D) -> void:
 		var malha: MeshInstance3D = M.fundir(pecas[osso])
 		malha.visibility_range_end = 45.0
 		B._preso(sk, "DEF-" + osso).add_child(malha)
-		pecas[osso].free()
 
 
 func _icone_gelo() -> void:
