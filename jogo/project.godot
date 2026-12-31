@@ -11,6 +11,8 @@ Melhorias="*res://melhorias.gd"
 Novidades="*res://novidades.gd"
 Pernas="*res://pernas.gd"
 Conta="*res://conta.gd"
+Seguranca="*res://seguranca.gd"
+Correio="*res://correio.gd"
 
 [display]
 window/size/viewport_width=1280
