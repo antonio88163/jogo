@@ -2,6 +2,8 @@ set -x
 mkdir -p build/telas
 # abre o jogo sem tela no próprio computador; com erro de script, não publica
 timeout 120 "$RUNNER_TEMP/godot" --headless --path jogo --quit-after 900 > build/telas/godot.txt 2>&1 || echo "saiu com codigo $?" >> build/telas/godot.txt
+# entra no lobby, abre a mochila e espera a partida começar
+timeout 150 "$RUNNER_TEMP/godot" --headless --path jogo --quit-after 2400 -- --lobby >> build/telas/godot.txt 2>&1 || echo "lobby saiu com codigo $?" >> build/telas/godot.txt
 if grep -q "SCRIPT ERROR" build/telas/godot.txt; then cat build/telas/godot.txt; exit 1; fi
 adb install build/teste.apk
 adb shell settings put secure immersive_mode_confirmations confirmed
