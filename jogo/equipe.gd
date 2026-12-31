@@ -201,7 +201,7 @@ func _botoes() -> void:
 				var b: Button = hud.botao(c, "%dx%d" % [n, n], Color("b8620f"), _jogar_glad.bind(n), Vector2(180, 70), 28)
 				b.position = Vector2(40 + (n - 1) * 210, 130)
 	# convidar amigo para a equipe
-	if Amigos.painel != null and is_instance_valid(Amigos.lista):
+	if Amigos.painel != null and is_instance_valid(Amigos.lista) and not Online.ligado():
 		for h in Amigos.lista.get_children():
 			if h is HBoxContainer and not h.has_meta("convite"):
 				h.set_meta("convite", true)

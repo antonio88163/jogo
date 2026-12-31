@@ -21,6 +21,8 @@ export async function conferirToken(token) {
 }
 
 const texto = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+const PECAS = ["camisa", "calcao", "sapato", "cabelo", "pele"];
+const visual = (v) => Object.fromEntries(PECAS.map((k) => [k, Number.isInteger(v?.[k]) && v[k] >= 0 && v[k] < 100 ? v[k] : 0]));
 
 export class Central {
   constructor(estado, env, conferir = conferirToken) {
@@ -62,7 +64,7 @@ export class Central {
   // ---------- sala ----------
   enviarSala(sala) {
     const gente = this.daSala(sala);
-    const m = { t: "sala", jogadores: gente.map((w) => ({ id: this.dados(w).id, nick: this.dados(w).nick })) };
+    const m = { t: "sala", jogadores: gente.map((w) => ({ id: this.dados(w).id, nick: this.dados(w).nick, v: this.dados(w).v })) };
     for (const w of gente) this.mandar(w, m);
   }
 
@@ -92,6 +94,11 @@ export class Central {
 
     if (m.t === "jogo") { // repasse da partida para o resto da sala
       for (const w of this.daSala(eu.sala)) if (w !== ws) this.mandar(w, { t: "jogo", de: eu.id, d: m.d });
+      return;
+    }
+    if (m.t === "visual") { // trocou de roupa: os outros da sala precisam ver
+      this.guardar(ws, { ...eu, v: visual(m.v) });
+      if (eu.sala) this.enviarSala(eu.sala);
       return;
     }
     if (m.t === "sair") return this.sairDaSala(ws);
@@ -173,7 +180,7 @@ export class Central {
     const velho = this.de(id);
     if (velho && velho !== ws) { this.sairDaSala(velho); this.guardar(velho, {}); velho.close(4000, "outro aparelho"); }
     const nick = texto(m.nick, 12);
-    this.guardar(ws, { id, nick, sala: "" });
+    this.guardar(ws, { id, nick, sala: "", v: visual(m.v) });
     const s = await this.social(id);
     s.nick = nick;
     await this.banco.put("s:" + id, s);

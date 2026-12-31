@@ -29,6 +29,8 @@ await diz(a, { t: "convidar", id: "222222" });
 assert.equal(b.ultimo("convite").nick, "antonio");
 await diz(b, { t: "aceitar", id: "111111" });
 assert.equal(a.ultimo("sala").jogadores.length, 2);
+await diz(b, { t: "visual", v: { camisa: 3, pele: 2, sapato: "x" } });
+assert.deepEqual(a.ultimo("sala").jogadores.find((j) => j.id === "222222").v, { camisa: 3, calcao: 0, sapato: 0, cabelo: 0, pele: 2 });
 await diz(a, { t: "jogo", d: [1, 2] });
 assert.deepEqual(b.ultimo("jogo").d, [1, 2]);
 await diz(a, { t: "comecar" });
