@@ -84,8 +84,13 @@ func _carregar() -> ArrayMesh:
 		normais[a] += n
 		normais[q] += n
 		normais[r] += n
+	# soma por posição: vértices repetidos deixavam o rosto e o corpo cheios de facetas
+	var soma := {}
 	for i in nv:
-		normais[i] = normais[i].normalized()
+		var k := Vector3i((pos[i] * 2000.0).round())
+		soma[k] = soma.get(k, Vector3.ZERO) + normais[i]
+	for i in nv:
+		normais[i] = (soma[Vector3i((pos[i] * 2000.0).round())] as Vector3).normalized()
 	var dados := []
 	dados.resize(Mesh.ARRAY_MAX)
 	dados[Mesh.ARRAY_VERTEX] = pos

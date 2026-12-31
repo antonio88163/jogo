@@ -57,7 +57,9 @@ func _pintar(jogo, p: Node3D, _roupa: int, _cabelo: int, _pele: int) -> void:
 			var claro: bool = c.s < 0.22 and c.v > 0.55
 			var pintar := ""
 			var pelado := false
-			if h > 0.85 and c.s < 0.3 and c.v > 0.45:
+			# o branco do olho é claro como o cabelo, mas não pode ser pintado junto
+			var olho: bool = absf(absf(pos[i].x + 0.007) - 0.027) < 0.015 and absf(pos[i].y - 1.618) < 0.007 and pos[i].z > 0.06 and pos[i].z < 0.1
+			if h > 0.85 and c.s < 0.3 and c.v > 0.45 and not olho:
 				if _v(jogo, "cabelo") % 5 != 4:
 					pintar = CABELOS[_v(jogo, "cabelo") % 5]
 			elif c.s > 0.22 and c.r > c.b and c.v > 0.45:
