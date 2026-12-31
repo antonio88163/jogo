@@ -16,6 +16,10 @@ var pronto := false
 
 
 func montar() -> void:
+	var marca := FileAccess.open("user://versao_exigida.txt", FileAccess.WRITE)
+	if marca:
+		marca.store_string(str(int(dados.versionCode)))
+		marca.close()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# APK que sobrou de uma atualização anterior
 	DirAccess.remove_absolute(APK)
@@ -32,7 +36,7 @@ func montar() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	painel.add_child(col)
-	h.texto(col, "ATUALIZAÇÃO DISPONÍVEL", 26, h.LARANJA)
+	h.texto(col, "ATUALIZAÇÃO OBRIGATÓRIA", 26, h.LARANJA)
 
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 18)
@@ -68,7 +72,7 @@ func montar() -> void:
 	botoes.add_theme_constant_override("separation", 14)
 	botoes.alignment = BoxContainer.ALIGNMENT_END
 	col.add_child(botoes)
-	recusar_b = h.botao(botoes, "RECUSAR", Color(0.2, 0.24, 0.32), _recusar, Vector2(200, 66), 22)
+	recusar_b = h.botao(botoes, "SAIR", Color(0.2, 0.24, 0.32), _sair, Vector2(200, 66), 22)
 	instalar_b = h.botao(botoes, "INSTALAR", Color("1f7a44"), _instalar, Vector2(250, 66), 26)
 
 
@@ -78,17 +82,9 @@ func abrir() -> void:
 	move_to_front()
 
 
-func _recusar() -> void:
-	recusado = true
-	if req:
-		req.cancel_request()
-		req.queue_free()
-		req = null
-		DirAccess.remove_absolute(APK)
-		barra.visible = false
-		instalar_b.disabled = false
-	estado.text = ""
-	hide()
+# sem atualizar não joga: fecha, e o aviso volta na próxima abertura
+func _sair() -> void:
+	get_tree().quit()
 
 
 func _instalar() -> void:
