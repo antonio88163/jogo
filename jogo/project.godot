@@ -16,6 +16,7 @@ Correio="*res://correio.gd"
 Perfil="*res://perfil.gd"
 Rank="*res://rank.gd"
 Telas="*res://extra.gd"
+Treino="*res://treino.gd"
 
 [display]
 window/size/viewport_width=1280
