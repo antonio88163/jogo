@@ -1,11 +1,12 @@
-# ranqueada: patentes, pontos, dificuldade dos bots e resultado (autoload)
+# ranqueada (libera no nível 8): patentes, pontos, bots, resultado e botões do lobby (autoload)
 extends Node
 
+const LIBERA := 8
 const NOMES := ["Bronze", "Prata", "Ouro", "Platina", "Diamante", "Mestre", "Lenda"]
 const CORES := ["b87333", "c3ccd6", "f2c14e", "45d6c4", "5aa9ff", "b06cff", "ff4d5e"]
 
 var rodava := false
-var era_treino := false
+var valia := false
 var partidas := 0
 
 
@@ -31,28 +32,58 @@ func _process(_delta: float) -> void:
 	var jogo = get_tree().current_scene
 	if jogo == null or jogo.get("hud") == null or jogo.hud.tela == null:
 		return
-	if rodava and not jogo.rodando and not era_treino:
+	if rodava and not jogo.rodando and valia:
 		if int(jogo.perfil.partidas) == partidas + 1:
 			_resultado(jogo)
 		else:
 			_somar(jogo, -20)   # saiu no meio da partida
+	if jogo.rodando and not rodava:
+		valia = not jogo.treino and jogo.nivel() >= LIBERA
+		partidas = int(jogo.perfil.partidas)
 	rodava = jogo.rodando
-	era_treino = jogo.treino
-	partidas = int(jogo.perfil.partidas)
 	var tela: Control = jogo.hud.tela
 	if not tela.visible or not tela.has_node("CardPerfil"):
 		return
+	var livre: bool = jogo.nivel() >= LIBERA
 	var p: Array = patente(int(jogo.perfil.get("pontos", 0)))
-	jogo.perfil.dificuldade = 0 if p[0] < 6 else (1 if p[0] < 12 else 2)
+	jogo.perfil.dificuldade = 0 if not livre or p[0] < 6 else (1 if p[0] < 12 else 2)
 	for c in tela.get_children():
-		if c is Button and c.text.begins_with("SOLO"):
-			c.text = "BATTLE ROYALE RANQUEADA"
-			c.disabled = true
 		if c is Button and c.text == "JOGAR":
 			c.disabled = Conta.faixa != null   # precisa de internet
-	if not tela.has_node("Patente"):
-		var q := _cartao(tela, p, "%d / %d pontos" % [p[3], p[4]])
-		q.position = Vector2(get_viewport().get_visible_rect().size.x - 392, 110)
+	if tela.has_node("Patente"):
+		return
+	var menu := ["PERSONAGEM", "ARSENAL", "TREINO"]
+	for c in tela.get_children():
+		if not c is Button:
+			continue
+		if c.text.begins_with("SOLO"):
+			c.text = "BR RANQUEADA" if livre else "BR CASUAL  •  ranqueada no nível %d" % LIBERA
+			c.disabled = true
+			_estilo(c, Color("1b2a41"))
+		elif c.text == "JOGAR":
+			_estilo(c, Color("f08a12"))
+		elif c.text in menu:
+			_estilo(c, Color("1b2a41"))
+			c.offset_top = -130 + menu.find(c.text) * 92
+			c.offset_bottom = c.offset_top + 76
+			c.offset_right = c.offset_left + 290
+	var cs: Button = jogo.hud.botao(tela, "CS 4x4  •  EM BREVE", Color("1b2a41"), func(): pass, Vector2(290, 76), 22)
+	_estilo(cs, Color("1b2a41"))
+	cs.disabled = true
+	jogo.hud._em(cs, Vector2(0, 0.5), Vector2(22, 146))
+	var q := _cartao(tela, p, "%d / %d pontos" % [p[3], p[4]] if livre else "Libera no nível %d" % LIBERA)
+	q.position = Vector2(get_viewport().get_visible_rect().size.x - 392, 110)
+
+
+# botão arredondado, com "degrau" embaixo
+func _estilo(b: Button, cor: Color) -> void:
+	for e in ["normal", "hover", "pressed", "disabled"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = cor.lightened(0.2) if e == "pressed" else cor
+		s.set_corner_radius_all(18)
+		s.border_color = cor.lightened(0.35)
+		s.border_width_bottom = 2 if e == "pressed" else 6
+		b.add_theme_stylebox_override(e, s)
 
 
 func _somar(jogo, valor: int) -> void:
