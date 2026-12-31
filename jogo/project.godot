@@ -20,6 +20,7 @@ Treino="*res://treino.gd"
 Sensi="*res://sensi.gd"
 Partida="*res://partida.gd"
 Animacao="*res://animacao.gd"
+Lobby2="*res://lobby2.gd"
 
 [display]
 window/size/viewport_width=1280
