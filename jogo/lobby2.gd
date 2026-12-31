@@ -100,10 +100,11 @@ func _perfil_grande(jogo, caixa: Control) -> void:
 		s.shadow_color = Color(0, 0, 0, 0.5)
 		s.shadow_size = 16
 		caixa.add_theme_stylebox_override("panel", s)
-	var enviar: Button = jogo.hud.botao(caixa, "FOTO DO CELULAR", Color("1f6a4a"), _escolher, Vector2(260, 52), 20)
-	enviar.position = Vector2(60, 585)
-	var tirar: Button = jogo.hud.botao(caixa, "TIRAR FOTO", Color("6a2a35"), _remover, Vector2(220, 52), 20)
-	tirar.position = Vector2(360, 585)
+	# botões pequenos no alto, embaixo do nome, sem cobrir a tabela de patentes
+	var enviar: Button = jogo.hud.botao(caixa, "GALERIA", Color("1f6a4a"), _escolher, Vector2(104, 40), 16)
+	enviar.position = Vector2(406, 86)
+	var tirar: Button = jogo.hud.botao(caixa, "REMOVER", Color("6a2a35"), _remover, Vector2(104, 40), 16)
+	tirar.position = Vector2(518, 86)
 
 
 # a foto entra dentro da moldura, por baixo do selo de nível
