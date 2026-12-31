@@ -1,8 +1,11 @@
 # sensibilidade no estilo Free Fire, de 0 a 200 (autoload)
 extends Node
 
-const ITENS := [["geral", "Geral", 100], ["ponto", "Ponto vermelho (SMG)", 90],
-	["x2", "Mira 2x (Fuzil)", 80], ["awm", "Mira AWM (Gavião)", 50]]
+# os valores padrão são calibrados para este jogo: Geral 100 = velocidade normal
+const ITENS := [["geral", "Geral", 100], ["ponto", "Ponto vermelho", 90],
+	["x2", "Mira 2x", 80], ["x4", "Mira 4x", 65]]
+# qual valor cada arma usa na mira
+const MIRAS := {"smg": "ponto", "rifle": "x2", "sniper": "x4"}
 
 var tela: CanvasLayer
 
@@ -13,12 +16,12 @@ func _ready() -> void:
 
 func _valores(jogo) -> Dictionary:
 	if not jogo.perfil.has("ff"):
-		var d := {}
-		for i in ITENS:
-			d[i[0]] = i[2]
-		d["geral"] = clampf(float(jogo.perfil.sens) * 100.0, 0.0, 200.0)
-		jogo.perfil["ff"] = d
-	return jogo.perfil.ff
+		jogo.perfil["ff"] = {"geral": clampf(float(jogo.perfil.sens) * 100.0, 0.0, 200.0)}
+	var v: Dictionary = jogo.perfil.ff
+	for i in ITENS:
+		if not v.has(i[0]):
+			v[i[0]] = i[2]
+	return v
 
 
 func _process(_delta: float) -> void:
@@ -26,11 +29,9 @@ func _process(_delta: float) -> void:
 	if jogo == null or jogo.get("hud") == null or jogo.hud.tela == null:
 		return
 	var v := _valores(jogo)
-	# cada mira usa o seu valor
 	var qual := "ponto"
 	if jogo.eu and jogo.eu.atual >= 0:
-		var arma: String = jogo.eu.armas[jogo.eu.atual]
-		qual = "awm" if arma == "sniper" else ("x2" if arma == "rifle" else "ponto")
+		qual = MIRAS.get(jogo.eu.armas[jogo.eu.atual], "ponto")
 	jogo.perfil.sens = maxf(0.05, float(v.geral) / 100.0)
 	jogo.perfil.sens_mira = maxf(0.05, float(v[qual]) / 100.0 * 0.75)
 	_trocar_nas_configuracoes(jogo)
@@ -63,60 +64,71 @@ func _trocar_nas_configuracoes(jogo) -> void:
 		col.move_child(b, 1)
 
 
-func _abrir(jogo) -> void:
+func _texto(pai: Node, t: String, largura: float) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.custom_minimum_size = Vector2(largura, 0)
+	l.add_theme_font_size_override("font_size", 21)
+	pai.add_child(l)
+	return l
+
+
+func _botao(pai: Node, t: String, acao: Callable) -> void:
+	var b := Button.new()
+	b.text = t
+	b.custom_minimum_size = Vector2(285, 52)
+	b.add_theme_font_size_override("font_size", 20)
+	b.pressed.connect(acao)
+	pai.add_child(b)
+
+
+func _fechar() -> void:
 	if is_instance_valid(tela):
-		return
+		tela.queue_free()
+	tela = null
+
+
+func _abrir(jogo) -> void:
+	_fechar()
 	tela = CanvasLayer.new()
 	tela.layer = 60
 	add_child(tela)
 	var fundo := ColorRect.new()
-	fundo.color = Color(0.04, 0.08, 0.14, 0.98)
-	fundo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fundo.color = Color(0, 0, 0, 0.7)
+	fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tela.add_child(fundo)
+	var centro := CenterContainer.new()
+	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fundo.add_child(centro)
+	var painel := PanelContainer.new()
+	centro.add_child(painel)
 	var col := VBoxContainer.new()
-	fundo.add_child(col)
-	col.anchor_left = 0.5
-	col.anchor_right = 0.5
-	col.offset_left = -400
-	col.offset_right = 400
-	col.offset_top = 40
-	col.add_theme_constant_override("separation", 34)
-	var titulo := Label.new()
-	titulo.text = "SENSIBILIDADE"
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.add_theme_font_size_override("font_size", 36)
-	col.add_child(titulo)
+	col.add_theme_constant_override("separation", 12)
+	painel.add_child(col)
+	_texto(col, "SENSIBILIDADE", 580).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var v := _valores(jogo)
 	for item in ITENS:
 		var linha := HBoxContainer.new()
 		col.add_child(linha)
-		var nome := Label.new()
-		nome.text = item[1]
-		nome.custom_minimum_size = Vector2(320, 0)
-		nome.add_theme_font_size_override("font_size", 24)
-		linha.add_child(nome)
+		_texto(linha, item[1], 180)
 		var barra := HSlider.new()
 		barra.max_value = 200
 		barra.step = 1
 		barra.value = float(v[item[0]])
-		barra.custom_minimum_size = Vector2(380, 44)
+		barra.custom_minimum_size = Vector2(330, 40)
 		linha.add_child(barra)
-		var numero := Label.new()
-		numero.text = str(int(barra.value))
-		numero.custom_minimum_size = Vector2(80, 0)
+		var numero := _texto(linha, str(int(barra.value)), 60)
 		numero.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		numero.add_theme_font_size_override("font_size", 24)
-		linha.add_child(numero)
 		var chave: String = item[0]
 		barra.value_changed.connect(func(x: float):
 			v[chave] = x
 			numero.text = str(int(x)))
-	var voltar := Button.new()
-	voltar.text = "SALVAR E VOLTAR"
-	voltar.custom_minimum_size = Vector2(800, 64)
-	voltar.add_theme_font_size_override("font_size", 24)
-	voltar.pressed.connect(func():
+	var fim := HBoxContainer.new()
+	col.add_child(fim)
+	_botao(fim, "PADRÃO DO JOGO", func():
+		for i in ITENS:
+			v[i[0]] = i[2]
+		_abrir(jogo))
+	_botao(fim, "SALVAR E VOLTAR", func():
 		jogo.salvar_perfil()
-		tela.queue_free()
-		tela = null)
-	col.add_child(voltar)
+		_fechar())
