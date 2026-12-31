@@ -5,13 +5,14 @@ const J = preload("res://main.gd")
 const B = preload("res://boneco.gd")
 const M = preload("res://modelos.gd")
 const ARQUIVO := "user://aparelho.cfg"
-const INTERVALO := 15.0   # de quanto em quanto confere se outro aparelho entrou
+const INTERVALO := 5.0   # de quanto em quanto confere se outro aparelho entrou
 
 var dono := ""        # uid que este aparelho assumiu
 var codigo := ""      # marca deste login
 var limpar := false   # partida acabou: apagar da nuvem
 var retomar := true
 var esperar := false  # login novo: dá tempo do outro aparelho salvar
+var sem_rede := false # nuvem não respondeu: não prende o jogador na espera
 var jogava := false
 var gravar := false   # chegou um momento-chave: salvar a partida
 var marco := ""
@@ -48,6 +49,7 @@ func _esquecer() -> void:
 	gravar = false
 	marco = ""
 	retomar = true
+	sem_rede = false
 	DirAccess.remove_absolute(ARQUIVO)
 
 
@@ -63,6 +65,10 @@ func _process(delta: float) -> void:
 	if botao_t <= 0.0:
 		botao_t = 0.3
 		_por_botao(jogo)
+	# antes de saber se há partida em andamento, não deixa começar outra
+	if retomar and not limpar and not sem_rede and not jogo.rodando and Conta.camada == null and not is_instance_valid(tela):
+		_abrir("Conectando...")
+		relogio = 0.0
 	var em_partida: bool = jogo.rodando and not jogo.treino
 	if jogava and not em_partida:   # morreu, venceu ou saiu: não volta
 		limpar = true
@@ -96,6 +102,13 @@ func _ler(r: Array, chave: String) -> String:
 	return str(r[1].get("fields", {}).get(chave, {}).get("stringValue", ""))
 
 
+# não deu para falar com a nuvem: solta a tela de espera
+func _desistir() -> void:
+	if retomar:
+		sem_rede = true
+		_fechar()
+
+
 func _ciclo() -> void:
 	ocupado = true
 	relogio = INTERVALO
@@ -119,6 +132,8 @@ func _ciclo() -> void:
 			var r: Array = await Conta._pedir(HTTPClient.METHOD_GET, _url("sessoes"))
 			if r[0] == 200 and _ler(r, "codigo") != codigo:
 				await _expulsar()
+				ocupado = false
+				return
 			elif r[0] == 200:
 				meu = true
 			elif r[0] == 404:
@@ -134,6 +149,10 @@ func _ciclo() -> void:
 			elif gravar and jogo.rodando and not jogo.treino:
 				if await _escrever("partidas", "dados", _foto(jogo)):
 					gravar = false
+		else:
+			_desistir()
+	else:
+		_desistir()
 	ocupado = false
 
 
@@ -201,21 +220,25 @@ func _retomar() -> void:
 	var jogo := get_tree().current_scene
 	if jogo.rodando:
 		retomar = false
+		_fechar()
 		return
 	_abrir("Conectando...")
 	var r: Array = await Conta._pedir(HTTPClient.METHOD_GET, _url("partidas"))
 	# tem partida em andamento: espera o outro aparelho salvar e lê de novo
 	if esperar and r[0] == 200 and _ler(r, "dados") != "":
+		aviso.text = "Reconectando na tua partida..."
 		await get_tree().create_timer(INTERVALO + 3.0).timeout
 		r = await Conta._pedir(HTTPClient.METHOD_GET, _url("partidas"))
 	if r[0] == 200 or r[0] == 404:
 		retomar = false
 		esperar = false
+		sem_rede = false
 		var d = JSON.parse_string(_ler(r, "dados")) if r[0] == 200 and _ler(r, "dados") != "" else null
 		if d is Dictionary:
 			_montar(jogo, d)
 	else:
 		relogio = 2.0
+		sem_rede = true
 	_fechar()
 
 
