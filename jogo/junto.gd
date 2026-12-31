@@ -14,7 +14,9 @@ var _t_reviveu := 0.0
 func _ready() -> void:
 	super()
 	Online.connect("comecar_time", _comecar_time)
-	Online.connect("dados_time", func(de, d): _rede[de] = d)
+	Online.connect("dados_time", func(de, d):
+		if not d.has("voz"):   # a voz é do voz.gd
+			_rede[de] = d)
 
 
 # em time, o JOGAR avisa o servidor, que manda todo mundo começar
