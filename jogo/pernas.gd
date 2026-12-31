@@ -1,7 +1,8 @@
-# Pernas retas parado e corrida arrumada (autoload)
+# Pernas retas parado, corrida arrumada e arma na mão (autoload)
 extends Node
 
 const B = preload("res://boneco.gd")
+const ANDANDO := ["Idle", "Walk", "Jog_Fwd", "Sprint"]
 
 
 func _ready() -> void:
@@ -17,6 +18,7 @@ func _process(delta: float) -> void:
 	var lobby = jogo.get("boneco_lobby")
 	if is_instance_valid(lobby):
 		_alinhar(lobby, delta)
+		_arma(lobby, delta, false)
 		_correr(lobby, delta, false)
 	var lutadores = jogo.get("lutadores")
 	if lutadores is Array:
@@ -25,6 +27,7 @@ func _process(delta: float) -> void:
 				_alinhar(l.no, delta)
 				var curando = jogo.get("curando")
 				var curo: bool = l == jogo.get("eu") and curando != null and curando > 0.0
+				_arma(l.no, delta, l.soco > 0.0 or curo)
 				_correr(l.no, delta, l.soco > 0.0 or curo)
 
 
@@ -52,6 +55,74 @@ func _alinhar(p: Node3D, delta: float) -> void:
 	B._fora_do_chao(j.r, sk)
 
 
+# arma na mão: tronco menos torcido, arma junto do corpo e movimento suave ao puxar
+func _arma(p: Node3D, delta: float, braco_ocupado: bool) -> void:
+	if not p.has_meta("j"):
+		return
+	var j: Dictionary = p.get_meta("j")
+	var sk: Skeleton3D = j.sk
+	var mao: Node3D = j.suporte
+	var anim: String = p.get_meta("anim")
+	var armado: bool = not mao.transform.basis.is_equal_approx(Basis.IDENTITY)
+	if not armado or braco_ocupado or not anim in ANDANDO or (anim == "Idle" and not is_equal_approx(j.ap.speed_scale, 1.0)):
+		p.remove_meta("arma_pos")
+		return
+	# só mexe quando o jogo animou de novo, senão os giros se somam
+	var tempo: float = j.ap.current_animation_position
+	if is_equal_approx(float(p.get_meta("tempo_arma", -1.0)), tempo):
+		return
+	p.set_meta("tempo_arma", tempo)
+
+	var aponta: Basis = mao.transform.basis.orthonormalized()
+	var frente := aponta.z
+	# o jogo vira a arma para um lado quando corre e para o outro quando só carrega
+	var correndo := frente.x > 0.3
+	var carregando := frente.x < -0.05
+	# arma longa: a mão esquerda fica à frente do cabo
+	var esq_osso: int = j["DEF-hand.L"]
+	var mao_esq: Vector3 = mao.transform.affine_inverse() * sk.get_bone_global_pose(esq_osso).origin
+	var longa := mao_esq.z > 0.03
+
+	if carregando:
+		B._girar(sk, j["DEF-spine.002"], Quaternion(Vector3.UP, 0.35))
+		B._girar(sk, j["DEF-neck"], Quaternion(Vector3.UP, -0.25))
+	if correndo:
+		B._girar(sk, j["DEF-spine.001"], Quaternion(Vector3.RIGHT, 0.16))
+
+	var direito := sk.get_bone_global_pose(j["DEF-upper_arm.R"]).origin
+	var esquerdo := sk.get_bone_global_pose(j["DEF-upper_arm.L"]).origin
+	# posição da arma contada a partir do ombro, para não atrasar quando o boneco anda
+	var alvo: Vector3 = mao.transform.origin - direito
+	if correndo:
+		var fase: float = tempo / j.ap.current_animation_length * TAU
+		alvo = (direito + esquerdo) / 2.0 + Vector3(-0.03, -0.2 + 0.022 * sin(fase * 2.0), 0.25) - direito
+		aponta = Basis(Vector3.UP, 0.75) * Basis(Vector3.RIGHT, -0.35)
+	elif carregando:
+		var mira := asin(clampf(frente.y, -1.0, 1.0)) - 0.16
+		alvo = Vector3(0.07, -0.21, 0.25)
+		aponta = Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 0.1 - mira)
+
+	var giro: Quaternion = aponta.get_rotation_quaternion()
+	# ao puxar, a arma começa embaixo e sobe
+	var pos_antes: Vector3 = p.get_meta("arma_pos", Vector3(-0.02, -0.42, 0.12))
+	var giro_antes: Quaternion = p.get_meta("arma_giro", Quaternion(Vector3.RIGHT, 1.0)) if p.has_meta("arma_pos") else Quaternion(Vector3.RIGHT, 1.0)
+	var k := 1.0 - exp(-delta * 14.0)
+	var pos := pos_antes.lerp(alvo, k)
+	giro = giro_antes.slerp(giro, k)
+	p.set_meta("arma_pos", pos)
+	p.set_meta("arma_giro", giro)
+
+	var b := Basis(giro)
+	var onde := direito + pos
+	mao.transform = Transform3D(b * Basis.from_scale(Vector3.ONE * 0.92), onde)
+	var punho := onde + b * Vector3(-0.035, -0.07, -0.15)
+	var apoio := onde + b * (Vector3(0.05, -0.075, 0.2) if longa else Vector3(0.045, -0.11, -0.13))
+	B._braco(j, "R", punho, Vector3(-0.8, -0.7, -0.2))
+	B._braco(j, "L", apoio, Vector3(0.6, -1.0, -0.1))
+	B._apontar(sk, j["DEF-hand.R"], b * Vector3(0.18, 0.12, 1.0))
+	B._apontar(sk, j["DEF-hand.L"], b * Vector3(-0.55, 0.15, 0.8))
+
+
 # ciclo de corrida: pernas, tronco, quique e braços no mesmo passo
 func _correr(p: Node3D, delta: float, braco_ocupado: bool) -> void:
 	if not p.has_meta("j"):
@@ -71,7 +142,7 @@ func _correr(p: Node3D, delta: float, braco_ocupado: bool) -> void:
 	p.set_meta("corre", peso)
 	var forte := 1.0 if anim == "Sprint" else 0.7
 	var fase: float = tempo / j.ap.current_animation_length * TAU
-	# sem arma na mão (a arma empunhada fica por conta do jogo)
+	# sem arma na mão (a arma empunhada é tratada em _arma)
 	var livre: bool = not braco_ocupado and j.suporte.transform.basis.is_equal_approx(Basis.IDENTITY)
 
 	# corpo sobe quando as pernas abrem e desce quando elas se cruzam
