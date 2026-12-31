@@ -19,6 +19,7 @@ Telas="*res://extra.gd"
 Treino="*res://treino.gd"
 Sensi="*res://sensi.gd"
 Partida="*res://partida.gd"
+Animacao="*res://animacao.gd"
 
 [display]
 window/size/viewport_width=1280
