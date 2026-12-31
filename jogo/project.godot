@@ -13,6 +13,7 @@ Pernas="*res://pernas.gd"
 Conta="*res://conta.gd"
 Seguranca="*res://seguranca.gd"
 Correio="*res://correio.gd"
+Perfil="*res://perfil.gd"
 
 [display]
 window/size/viewport_width=1280
