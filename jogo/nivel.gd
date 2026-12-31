@@ -54,9 +54,12 @@ func comecar() -> void:
 	for s in espera:
 		b.text = "Achando partida... começa em %ds   ✕" % (espera - s)
 		await get_tree().create_timer(1.0).timeout
-		if procurando != meu or treino:
+		# saiu da conta ou foi para o treino no meio da procura: para de contar
+		if procurando != meu or treino or Conta.camada != null:
 			break
 	b.queue_free()
-	if procurando == meu and not treino:
-		procurando = 0
+	if procurando != meu:
+		return
+	procurando = 0
+	if not treino and Conta.camada == null:
 		super()

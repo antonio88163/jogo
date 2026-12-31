@@ -82,9 +82,16 @@ func _criar_id() -> void:
 		jogo.salvar_perfil()
 
 
+# a resposta do teste vem vazia: só importa se chegou, sem ler como JSON
 func _testar_rede() -> void:
-	var r: Array = await _pedir(HTTPClient.METHOD_GET, "https://clients3.google.com/generate_204")
-	var caiu: bool = r[0] == 0
+	var req := HTTPRequest.new()
+	req.timeout = 15.0
+	add_child(req)
+	var caiu := true
+	if req.request("https://clients3.google.com/generate_204") == OK:
+		var r: Array = await req.request_completed
+		caiu = r[0] != HTTPRequest.RESULT_SUCCESS
+	req.queue_free()
 	rede_t = 4.0 if caiu else 10.0
 	if caiu and faixa == null:
 		faixa = CanvasLayer.new()

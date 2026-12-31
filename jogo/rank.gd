@@ -25,6 +25,9 @@ func patente(pontos: int) -> Array:
 	var nome: String = NOMES[g]
 	if g < 6:
 		nome += " %d" % (i % 3 + 1)
+	# no último passo a barra fica cheia e o número não passa do limite
+	if i == 18:
+		resto = mini(resto, 100 + 20 * i)
 	return [i, nome, Color(CORES[g]), resto, 100 + 20 * i]
 
 
