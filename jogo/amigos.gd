@@ -1,12 +1,18 @@
-# aba de amigos e equipe (autoload). Sem servidor ainda: os pedidos ficam guardados no celular
+# aba de amigos e equipe (autoload). Sem servidor: os pedidos ficam guardados no celular
 extends Node
+
+const NOMES := ["SOLO", "DUO", "TRIO", "SQUAD"]
 
 var camada: CanvasLayer
 var icone: Button
+var botao_equipe: Button
+var opcoes: PanelContainer
 var painel: PanelContainer
 var lista: VBoxContainer
 var campo: LineEdit
 var aviso: Label
+var dono := ""       # id de quem chamou o time
+var pendente := ""   # id de quem me convidou
 
 
 func _ready() -> void:
@@ -16,10 +22,14 @@ func _ready() -> void:
 	icone = _botao("👥", Color("1b2a41"), _alternar, Vector2(66, 62))
 	camada.add_child(icone)
 	icone.hide()
+	botao_equipe = _botao("EQUIPE", Color("1b2a41"), _abrir_opcoes, Vector2(184, 48))
+	camada.add_child(botao_equipe)
+	botao_equipe.hide()
 	Online.mudou.connect(_atualizar)
 
 
 func _atualizar() -> void:
+	_ver_dono()
 	if painel == null:
 		return
 	if Online.aviso != "":
@@ -28,15 +38,59 @@ func _atualizar() -> void:
 	_listar()
 
 
+func _ver_dono() -> void:
+	if not Online.convite.is_empty():
+		pendente = str(Online.convite.get("id", ""))
+	var ids := []
+	for j in Online.sala:
+		ids.append(str(j.id))
+	if ids.size() <= 1:
+		dono = ""
+		return
+	if not ids.has(dono):
+		dono = pendente if ids.has(pendente) else Online.meu_id
+	pendente = ""
+
+
 func _process(_d: float) -> void:
 	var jogo = get_tree().current_scene
 	if jogo == null or jogo.get("hud") == null or jogo.hud.tela == null:
 		return
 	var no_lobby: bool = jogo.palco.visible and jogo.hud.tela.visible and jogo.hud.tela.has_node("CardPerfil") and Conta.camada == null
+	var tela := get_viewport().get_visible_rect().size
 	icone.visible = no_lobby
-	icone.position = Vector2(get_viewport().get_visible_rect().size.x - 190, 20)
-	if not no_lobby and painel != null:
+	icone.position = Vector2(tela.x - 190, 20)
+	botao_equipe.visible = no_lobby
+	botao_equipe.position = Vector2(tela.x - 502, tela.y - 163)
+	if no_lobby:
+		botao_equipe.text = "EQUIPE: %s ▲" % NOMES[clampi(int(_dados().equipe), 1, 4) - 1]
+		return
+	if painel != null:
 		_fechar()
+	_fechar_opcoes()
+
+
+func _abrir_opcoes() -> void:
+	if opcoes != null:
+		_fechar_opcoes()
+		return
+	if painel != null:
+		_fechar()
+	opcoes = PanelContainer.new()
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	opcoes.add_child(col)
+	for n in [1, 2, 3, 4]:
+		var cor := Color("b8620f") if int(_dados().equipe) == n else Color("24456e")
+		col.add_child(_botao("%s (%d)" % [NOMES[n - 1], n], cor, _equipe.bind(n), Vector2(184, 48)))
+	camada.add_child(opcoes)
+	opcoes.position = botao_equipe.position - Vector2(0, 232)
+
+
+func _fechar_opcoes() -> void:
+	if opcoes != null:
+		opcoes.queue_free()
+		opcoes = null
 
 
 func _botao(t: String, cor: Color, acao: Callable, tam: Vector2) -> Button:
@@ -77,6 +131,7 @@ func _alternar() -> void:
 	if painel != null:
 		_fechar()
 		return
+	_fechar_opcoes()
 	var jogo = get_tree().current_scene
 	painel = PanelContainer.new()
 	var s := StyleBoxFlat.new()
@@ -87,7 +142,7 @@ func _alternar() -> void:
 	s.set_border_width_all(3)
 	painel.add_theme_stylebox_override("panel", s)
 	painel.position = Vector2(get_viewport().get_visible_rect().size.x - 430, 94)
-	painel.custom_minimum_size = Vector2(414, 450)
+	painel.custom_minimum_size = Vector2(414, 440)
 	camada.add_child(painel)
 	var col := VBoxContainer.new()
 	painel.add_child(col)
@@ -108,13 +163,6 @@ func _alternar() -> void:
 	lista = VBoxContainer.new()
 	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rolagem.add_child(lista)
-	_texto(col, "Tamanho da equipe", 14)
-	var times := HBoxContainer.new()
-	col.add_child(times)
-	for n in [1, 2, 3, 4]:
-		var nome: String = ["SOLO", "DUO", "TRIO", "SQUAD"][n - 1]
-		var cor := Color("b8620f") if int(_dados().equipe) == n else Color("24456e")
-		times.add_child(_botao(nome, cor, _equipe.bind(n), Vector2(90, 40)))
 	_listar()
 
 
@@ -146,34 +194,37 @@ func _listar() -> void:
 
 
 func _linha(id: String) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	lista.add_child(h)
-	_texto(h, "👤 ID " + id)
-	return h
+	return _linha_online("👤 ID " + id)
 
 
 func _listar_online() -> void:
+	var no_time := []
 	if Online.sala.size() > 1:
 		_texto(lista, "Seu time", 17, Color("ffd36b"))
 		for j in Online.sala:
-			_linha_online(str(j.nick))
+			no_time.append(str(j.id))
+			_linha_online(("👑 " if str(j.id) == dono else "👤 ") + str(j.nick))
 		lista.add_child(_botao("Sair do time", Color("6a2a35"), Online.mandar.bind({"t": "sair"}), Vector2(160, 44)))
 	var s: Dictionary = Online.social
-	_texto(lista, "Pedidos recebidos (%d)" % s.recebidos.size(), 17, Color("45e0d8"))
-	for a in s.recebidos:
-		var h := _linha_online(str(a.nick))
-		h.add_child(_botao("Aceitar", Color("1f6a4a"), Online.mandar.bind({"t": "responder", "id": a.id, "ok": true}), Vector2(100, 44)))
-		h.add_child(_botao("Recusar", Color("6a2a35"), Online.mandar.bind({"t": "responder", "id": a.id, "ok": false}), Vector2(100, 44)))
+	if s.recebidos.size() > 0:
+		_texto(lista, "Pedidos recebidos", 17, Color("45e0d8"))
+		for a in s.recebidos:
+			var h := _linha_online(str(a.nick))
+			h.add_child(_botao("Aceitar", Color("1f6a4a"), Online.mandar.bind({"t": "responder", "id": a.id, "ok": true}), Vector2(100, 44)))
+			h.add_child(_botao("Recusar", Color("6a2a35"), Online.mandar.bind({"t": "responder", "id": a.id, "ok": false}), Vector2(100, 44)))
 	_texto(lista, "Amigos (%d)" % s.amigos.size(), 17, Color("45e0d8"))
 	for a in s.amigos:
 		var h := _linha_online("%s %s" % ["🟢" if a.online else "⚪", a.nick])
-		if a.online:
-			h.add_child(_botao("Convidar", Color("1f6a4a"), Online.mandar.bind({"t": "convidar", "id": a.id}), Vector2(110, 42)))
+		if no_time.has(str(a.id)):
+			_texto(h, "No seu time", 16, Color("ffd36b"))
+		elif a.online:
+			h.add_child(_botao("Convidar", Color("1f6a4a"), _convidar.bind(a.id), Vector2(110, 42)))
 		h.add_child(_botao("✕", Color("6a2a35"), Online.mandar.bind({"t": "excluir", "id": a.id}), Vector2(44, 42)))
-	_texto(lista, "Pedidos enviados (%d)" % s.enviados.size(), 17, Color("45e0d8"))
-	for a in s.enviados:
-		var h := _linha_online(str(a.nick) + "  (aguardando)")
-		h.add_child(_botao("Cancelar", Color("6a2a35"), Online.mandar.bind({"t": "excluir", "id": a.id}), Vector2(100, 44)))
+	if s.enviados.size() > 0:
+		_texto(lista, "Pedidos enviados", 17, Color("45e0d8"))
+		for a in s.enviados:
+			var h := _linha_online(str(a.nick) + "  (aguardando)")
+			h.add_child(_botao("Cancelar", Color("6a2a35"), Online.mandar.bind({"t": "excluir", "id": a.id}), Vector2(100, 44)))
 
 
 func _linha_online(t: String) -> HBoxContainer:
@@ -181,6 +232,11 @@ func _linha_online(t: String) -> HBoxContainer:
 	lista.add_child(h)
 	_texto(h, t)
 	return h
+
+
+func _convidar(id) -> void:
+	pendente = ""
+	Online.mandar({"t": "convidar", "id": id})
 
 
 func _adicionar() -> void:
@@ -218,8 +274,7 @@ func _tirar(onde: String, id) -> void:
 func _equipe(n: int) -> void:
 	_dados().equipe = n
 	get_tree().current_scene.salvar_perfil()
-	_fechar()
-	_alternar()
+	_fechar_opcoes()
 
 
 func _salvar() -> void:
