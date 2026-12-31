@@ -1,4 +1,4 @@
-# Pernas retas com o boneco parado em pé (autoload)
+# Pernas retas parado e corrida arrumada (autoload)
 extends Node
 
 const B = preload("res://boneco.gd")
@@ -7,6 +7,7 @@ const B = preload("res://boneco.gd")
 func _ready() -> void:
 	# roda depois do jogo ter animado os bonecos
 	process_priority = 100
+	_fechar_maos()
 
 
 func _process(delta: float) -> void:
@@ -16,11 +17,15 @@ func _process(delta: float) -> void:
 	var lobby = jogo.get("boneco_lobby")
 	if is_instance_valid(lobby):
 		_alinhar(lobby, delta)
+		_correr(lobby, delta, false)
 	var lutadores = jogo.get("lutadores")
 	if lutadores is Array:
 		for l in lutadores:
 			if is_instance_valid(l.no):
 				_alinhar(l.no, delta)
+				var curando = jogo.get("curando")
+				var curo: bool = l == jogo.get("eu") and curando != null and curando > 0.0
+				_correr(l.no, delta, l.soco > 0.0 or curo)
 
 
 func _alinhar(p: Node3D, delta: float) -> void:
@@ -45,3 +50,66 @@ func _alinhar(p: Node3D, delta: float) -> void:
 		var agora := sk.get_bone_global_pose(pe).basis.get_rotation_quaternion()
 		B._girar(sk, pe, antes * agora.inverse())
 	B._fora_do_chao(j.r, sk)
+
+
+# pernas vão para a frente e para trás, braços dobrados junto do corpo
+func _correr(p: Node3D, delta: float, braco_ocupado: bool) -> void:
+	if not p.has_meta("j"):
+		return
+	var anim: String = p.get_meta("anim")
+	if anim != "Sprint" and anim != "Jog_Fwd":
+		p.set_meta("corre", 0.0)
+		return
+	var j: Dictionary = p.get_meta("j")
+	var sk: Skeleton3D = j.sk
+	var peso := minf(1.0, float(p.get_meta("corre", 0.0)) + delta * 8.0)
+	p.set_meta("corre", peso)
+	var forte := 1.0 if anim == "Sprint" else 0.75
+	# no mesmo passo da animação do jogo
+	var fase: float = j.ap.current_animation_position / j.ap.current_animation_length * TAU
+	# sem arma na mão (a arma empunhada fica por conta do jogo)
+	var livre: bool = not braco_ocupado and j.suporte.transform.basis.is_equal_approx(Basis.IDENTITY)
+	for s in [["L", 1.0, 0.0], ["R", -1.0, PI]]:
+		var lado: float = s[1]
+		var f: float = fase + s[2]
+		var coxa := 0.12 + 0.65 * forte * sin(f)
+		var canela := coxa - 0.2 - 1.35 * forte * maxf(0.0, cos(f))
+		B._apontar(sk, j["DEF-thigh." + s[0]], Vector3(0.04 * lado, -cos(coxa), sin(coxa)), peso)
+		B._apontar(sk, j["DEF-shin." + s[0]], Vector3(0.02 * lado, -cos(canela), sin(canela)), peso)
+		if livre:
+			# braço contrário à perna, cotovelo dobrado
+			var ombro := -0.1 - 0.65 * forte * sin(f)
+			var cotovelo := ombro + 1.45
+			var frente := Vector3(-0.08 * lado, -cos(cotovelo), sin(cotovelo))
+			B._apontar(sk, j["DEF-upper_arm." + s[0]], Vector3(0.17 * lado, -cos(ombro), sin(ombro)), peso)
+			B._apontar(sk, j["DEF-forearm." + s[0]], frente, peso)
+			B._apontar(sk, j["DEF-hand." + s[0]], frente, peso)
+
+
+# dobra os dedos do personagem novo para dentro da palma (punho meio fechado)
+func _fechar_maos() -> void:
+	var nov := get_node_or_null("/root/Novidades")
+	if nov == null or nov._malha == null:
+		return
+	var a: Array = nov._malha.surface_get_arrays(0)
+	var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var nor: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var raio := 0.036
+	for i in pos.size():
+		var p := pos[i]
+		# na pose de descanso os braços estão abertos: os dedos passam de x = 0.81
+		var s := absf(p.x) - 0.81
+		if s <= 0.0 or p.y < 1.2:
+			continue
+		var lado := signf(p.x)
+		var ang := minf(s / raio, 2.7)
+		var fora := p.y - 1.44 + raio
+		var resto := maxf(0.0, s - 2.7 * raio)
+		pos[i] = Vector3(lado * (0.81 + fora * sin(ang) + resto * cos(ang)),
+			1.44 - raio + fora * cos(ang) - resto * sin(ang), p.z)
+		nor[i] = nor[i].rotated(Vector3.BACK, -lado * ang)
+	a[Mesh.ARRAY_VERTEX] = pos
+	a[Mesh.ARRAY_NORMAL] = nor
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	nov._malha = malha
