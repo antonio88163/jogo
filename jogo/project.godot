@@ -9,6 +9,7 @@ config/icon="res://icone.png"
 [autoload]
 Melhorias="*res://melhorias.gd"
 Novidades="*res://novidades.gd"
+Pernas="*res://pernas.gd"
 
 [display]
 window/size/viewport_width=1280
