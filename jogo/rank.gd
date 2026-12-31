@@ -2,8 +2,9 @@
 extends Node
 
 const LIBERA := 8
-const NOMES := ["Bronze", "Prata", "Ouro", "Platina", "Diamante", "Mestre", "Lenda"]
-const CORES := ["b87333", "c3ccd6", "f2c14e", "45d6c4", "5aa9ff", "b06cff", "ff4d5e"]
+const NOMES := ["Bronze", "Prata", "Ouro", "Platina", "Diamante", "Heroico", "Mestre", "Elite", "Grão-Mestre", "Lenda"]
+const CORES := ["b87333", "c3ccd6", "f2c14e", "45d6c4", "5aa9ff", "ff8c2e", "b06cff", "3ddc6a", "ff3fa4", "ff4d5e"]
+const ULTIMO := 27
 
 var rodava := false
 var valia := false
@@ -14,27 +15,39 @@ func _ready() -> void:
 	process_priority = 100
 
 
-# [passo 0..18, nome, cor, pontos dentro do passo, pontos que o passo pede]
+# [passo 0..27, nome, cor, pontos dentro do passo, pontos que o passo pede]
 func patente(pontos: int) -> Array:
 	var i := 0
 	var resto := pontos
-	while i < 18 and resto >= 100 + 20 * i:
+	while i < ULTIMO and resto >= 100 + 20 * i:
 		resto -= 100 + 20 * i
 		i += 1
-	var g: int = mini(i / 3, 6)
+	var g: int = mini(i / 3, 9)
 	var nome: String = NOMES[g]
-	if g < 6:
+	if g < 9:
 		nome += " %d" % (i % 3 + 1)
 	# no último passo a barra fica cheia e o número não passa do limite
-	if i == 18:
+	if i == ULTIMO:
 		resto = mini(resto, 100 + 20 * i)
 	return [i, nome, Color(CORES[g]), resto, 100 + 20 * i]
+
+
+# configurações sempre na mesma ordem: ..., caixa de correio e sair da conta por último
+func _ordenar(jogo) -> void:
+	var sair: Node = jogo.hud.find_child("SairConta", true, false)
+	if sair == null:
+		return
+	var pai: Node = sair.get_parent()
+	if pai.has_node("Correio") and sair.get_index() != pai.get_child_count() - 1:
+		pai.move_child(pai.get_node("Correio"), -1)
+		pai.move_child(sair, -1)
 
 
 func _process(_delta: float) -> void:
 	var jogo = get_tree().current_scene
 	if jogo == null or jogo.get("hud") == null or jogo.hud.tela == null:
 		return
+	_ordenar(jogo)
 	if rodava and not jogo.rodando and valia:
 		if int(jogo.perfil.partidas) == partidas + 1:
 			_resultado(jogo)
@@ -93,7 +106,7 @@ func cartao(pai: Control, p: Array, linha: String) -> Control:
 		q.draw_colored_polygon(escudo, cor.darkened(0.35))
 		escudo.append(escudo[0])
 		q.draw_polyline(escudo, cor.lightened(0.35), 4.0, true)
-		var riscos: int = passo % 3 + 1 if passo < 18 else 3
+		var riscos: int = passo % 3 + 1 if passo < ULTIMO else 3
 		for i in riscos:
 			var y: float = 36.0 + i * 17.0
 			q.draw_polyline(PackedVector2Array([Vector2(34, y + 10), Vector2(52, y), Vector2(70, y + 10)]), Color.WHITE, 5.0, true)
