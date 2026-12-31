@@ -18,6 +18,7 @@ Rank="*res://rank.gd"
 Telas="*res://extra.gd"
 Treino="*res://treino.gd"
 Sensi="*res://sensi.gd"
+Partida="*res://partida.gd"
 
 [display]
 window/size/viewport_width=1280
