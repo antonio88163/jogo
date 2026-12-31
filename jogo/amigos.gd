@@ -16,6 +16,19 @@ func _ready() -> void:
 	icone = _botao("👥", Color("1b2a41"), _alternar, Vector2(66, 62))
 	camada.add_child(icone)
 	icone.hide()
+	Online.mudou.connect(_atualizar)
+
+
+func _atualizar() -> void:
+	# convite novo abre o painel, se estiver no lobby
+	if painel == null:
+		if not Online.convite.is_empty() and icone.visible:
+			_alternar()
+		return
+	if Online.aviso != "":
+		aviso.text = Online.aviso
+		Online.aviso = ""
+	_listar()
 
 
 func _process(_d: float) -> void:
@@ -90,7 +103,7 @@ func _alternar() -> void:
 	campo.add_theme_font_size_override("font_size", 22)
 	linha.add_child(campo)
 	linha.add_child(_botao("+ Adicionar", Color("1f6a4a"), _adicionar, Vector2(140, 52)))
-	aviso = _texto(col, "O jogo ainda não está online: o pedido fica guardado.", 15, Color("9fb0c8"))
+	aviso = _texto(col, "Conectado." if Online.ligado() else "Sem ligação com o servidor online.", 15, Color("9fb0c8"))
 	var rolagem := ScrollContainer.new()
 	rolagem.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -116,6 +129,9 @@ func _fechar() -> void:
 func _listar() -> void:
 	for c in lista.get_children():
 		c.queue_free()
+	if Online.ligado():
+		_listar_online()
+		return
 	var d := _dados()
 	_texto(lista, "Pedidos recebidos (%d)" % d.recebidos.size(), 17, Color("45e0d8"))
 	for id in d.recebidos:
@@ -139,8 +155,57 @@ func _linha(id: String) -> HBoxContainer:
 	return h
 
 
+func _listar_online() -> void:
+	if not Online.convite.is_empty():
+		var h := _linha_online("%s te chamou pro time" % Online.convite.nick)
+		h.add_child(_botao("Entrar", Color("1f6a4a"), _aceitar_convite, Vector2(100, 44)))
+		h.add_child(_botao("Agora não", Color("6a2a35"), _recusar_convite, Vector2(110, 44)))
+	if not Online.sala.is_empty():
+		_texto(lista, "Seu time", 17, Color("ffd36b"))
+		for j in Online.sala:
+			_linha_online(str(j.nick))
+		lista.add_child(_botao("Sair do time", Color("6a2a35"), Online.mandar.bind({"t": "sair"}), Vector2(160, 44)))
+	var s: Dictionary = Online.social
+	_texto(lista, "Pedidos recebidos (%d)" % s.recebidos.size(), 17, Color("45e0d8"))
+	for a in s.recebidos:
+		var h := _linha_online(str(a.nick))
+		h.add_child(_botao("Aceitar", Color("1f6a4a"), Online.mandar.bind({"t": "responder", "id": a.id, "ok": true}), Vector2(100, 44)))
+		h.add_child(_botao("Recusar", Color("6a2a35"), Online.mandar.bind({"t": "responder", "id": a.id, "ok": false}), Vector2(100, 44)))
+	_texto(lista, "Amigos (%d)" % s.amigos.size(), 17, Color("45e0d8"))
+	for a in s.amigos:
+		var h := _linha_online("%s %s" % ["🟢" if a.online else "⚪", a.nick])
+		if a.online:
+			h.add_child(_botao("Chamar", Color("1f6a4a"), Online.mandar.bind({"t": "convidar", "id": a.id}), Vector2(100, 44)))
+		h.add_child(_botao("Excluir", Color("6a2a35"), Online.mandar.bind({"t": "excluir", "id": a.id}), Vector2(100, 44)))
+	_texto(lista, "Pedidos enviados (%d)" % s.enviados.size(), 17, Color("45e0d8"))
+	for a in s.enviados:
+		var h := _linha_online(str(a.nick) + "  (aguardando)")
+		h.add_child(_botao("Cancelar", Color("6a2a35"), Online.mandar.bind({"t": "excluir", "id": a.id}), Vector2(100, 44)))
+
+
+func _linha_online(t: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	lista.add_child(h)
+	_texto(h, t)
+	return h
+
+
+func _aceitar_convite() -> void:
+	Online.mandar({"t": "aceitar", "id": Online.convite.id})
+	_recusar_convite()
+
+
+func _recusar_convite() -> void:
+	Online.convite = {}
+	_listar()
+
+
 func _adicionar() -> void:
 	var id := campo.text.strip_edges()
+	if Online.ligado():
+		Online.mandar({"t": "adicionar", "id": id})
+		campo.text = ""
+		return
 	var d := _dados()
 	if id == "" or id == str(get_tree().current_scene.perfil.get("id_conta", "")):
 		aviso.text = "Digite o ID de outra pessoa."

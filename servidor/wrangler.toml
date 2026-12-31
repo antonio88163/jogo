@@ -1,0 +1,11 @@
+name = "ilha-final"
+main = "worker.js"
+compatibility_date = "2026-09-01"
+
+[[durable_objects.bindings]]
+name = "CENTRAL"
+class_name = "Central"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Central"]
