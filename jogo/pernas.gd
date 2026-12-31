@@ -52,7 +52,7 @@ func _alinhar(p: Node3D, delta: float) -> void:
 	B._fora_do_chao(j.r, sk)
 
 
-# pernas vão para a frente e para trás, braços dobrados junto do corpo
+# ciclo de corrida: pernas, tronco, quique e braços no mesmo passo
 func _correr(p: Node3D, delta: float, braco_ocupado: bool) -> void:
 	if not p.has_meta("j"):
 		return
@@ -62,26 +62,42 @@ func _correr(p: Node3D, delta: float, braco_ocupado: bool) -> void:
 		return
 	var j: Dictionary = p.get_meta("j")
 	var sk: Skeleton3D = j.sk
+	# só mexe quando o jogo animou de novo, senão os giros se somam
+	var tempo: float = j.ap.current_animation_position
+	if is_equal_approx(float(p.get_meta("tempo_corrida", -1.0)), tempo):
+		return
+	p.set_meta("tempo_corrida", tempo)
 	var peso := minf(1.0, float(p.get_meta("corre", 0.0)) + delta * 8.0)
 	p.set_meta("corre", peso)
-	var forte := 1.0 if anim == "Sprint" else 0.75
-	# no mesmo passo da animação do jogo
-	var fase: float = j.ap.current_animation_position / j.ap.current_animation_length * TAU
+	var forte := 1.0 if anim == "Sprint" else 0.7
+	var fase: float = tempo / j.ap.current_animation_length * TAU
 	# sem arma na mão (a arma empunhada fica por conta do jogo)
 	var livre: bool = not braco_ocupado and j.suporte.transform.basis.is_equal_approx(Basis.IDENTITY)
+
+	# corpo sobe quando as pernas abrem e desce quando elas se cruzam
+	j.r.position.y += (0.06 * pow(sin(fase), 2.0) - 0.02) * forte * peso
+	if livre:
+		# tronco inclinado para a frente e torcendo junto com os braços
+		B._girar(sk, j["DEF-spine.001"], Quaternion(Vector3.RIGHT, 0.22 * forte), peso)
+		B._girar(sk, j["DEF-spine.002"], Quaternion(Vector3.UP, 0.14 * forte * sin(fase)), peso)
+		# cabeça continua olhando para a frente
+		B._girar(sk, j["DEF-neck"], Quaternion(Vector3.RIGHT, -0.15 * forte), peso)
+
 	for s in [["L", 1.0, 0.0], ["R", -1.0, PI]]:
 		var lado: float = s[1]
 		var f: float = fase + s[2]
-		var coxa := 0.12 + 0.65 * forte * sin(f)
-		var canela := coxa - 0.2 - 1.35 * forte * maxf(0.0, cos(f))
-		B._apontar(sk, j["DEF-thigh." + s[0]], Vector3(0.04 * lado, -cos(coxa), sin(coxa)), peso)
-		B._apontar(sk, j["DEF-shin." + s[0]], Vector3(0.02 * lado, -cos(canela), sin(canela)), peso)
+		# joelho sobe na frente e o calcanhar dobra atrás quando a perna volta
+		var coxa := 0.18 + 0.7 * forte * sin(f)
+		var volta := maxf(0.0, cos(f))
+		var canela := coxa - 0.25 - 1.6 * forte * volta * volta
+		B._apontar(sk, j["DEF-thigh." + s[0]], Vector3(0.03 * lado, -cos(coxa), sin(coxa)), peso)
+		B._apontar(sk, j["DEF-shin." + s[0]], Vector3(0.01 * lado, -cos(canela), sin(canela)), peso)
 		if livre:
-			# braço contrário à perna, cotovelo dobrado
-			var ombro := -0.1 - 0.65 * forte * sin(f)
-			var cotovelo := ombro + 1.45
-			var frente := Vector3(-0.08 * lado, -cos(cotovelo), sin(cotovelo))
-			B._apontar(sk, j["DEF-upper_arm." + s[0]], Vector3(0.17 * lado, -cos(ombro), sin(ombro)), peso)
+			# braço contrário à perna, cotovelo dobrado, fecha mais quando vai à frente
+			var ombro := -0.15 - 0.75 * forte * sin(f)
+			var cotovelo := ombro + 1.5 - 0.3 * sin(f)
+			var frente := Vector3(-0.1 * lado, -cos(cotovelo), sin(cotovelo))
+			B._apontar(sk, j["DEF-upper_arm." + s[0]], Vector3(0.2 * lado, -cos(ombro), sin(ombro)), peso)
 			B._apontar(sk, j["DEF-forearm." + s[0]], frente, peso)
 			B._apontar(sk, j["DEF-hand." + s[0]], frente, peso)
 
