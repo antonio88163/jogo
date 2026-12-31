@@ -21,6 +21,7 @@ Sensi="*res://sensi.gd"
 Partida="*res://partida.gd"
 Animacao="*res://animacao.gd"
 Lobby2="*res://lobby2.gd"
+Amigos="*res://amigos.gd"
 
 [display]
 window/size/viewport_width=1280

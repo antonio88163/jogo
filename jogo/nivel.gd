@@ -1,12 +1,44 @@
-# nível da conta (1 a 100) e procura de partida
+# nível da conta (1 a 100), procura de partida, gelo automático e mochila 1 a 3
 extends "res://ff10.gd"
 
 # XP da temporada nova é guardado acima desta marca: o XP antigo passa a valer zero,
 # inclusive o que já está salvo na nuvem
 const ZERO := 100000000
+const GELO_MAX := 50
+const GELO_TEMPO := 20.0
 
 var procurando := 0
 var pedidos := 0
+var gelo_t := 0.0
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	if not rodando or eu == null:
+		gelo_t = 0.0
+		return
+	gelo_t += delta
+	if gelo_t >= GELO_TEMPO:
+		gelo_t -= GELO_TEMPO
+		for l in lutadores:
+			if l.vivo and l.estado == "chao" and l.gelos < GELO_MAX:
+				l.gelos += 1
+
+
+# limite de kits (e de gelo pego no chão): cada nível de mochila leva mais
+func maximo(l: Lutador) -> int:
+	return 3 + l.mochila * 2
+
+
+func _pegar(l: Lutador, i: Dictionary, trocar := false) -> bool:
+	if i.tipo == "mochila" and l.mochila == 2:
+		l.mochila = 3
+		var m: Node3D = B.parte(l.no, "mochila")
+		m.visible = true
+		m.scale = Vector3.ONE * 1.3
+		_tirar_item(i)
+		return true
+	return super(l, i, trocar)
 
 
 # [nível, XP dentro do nível, XP que o nível pede]
