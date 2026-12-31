@@ -6,6 +6,9 @@ run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icone.svg"
 
+[audio]
+driver/enable_input=true
+
 [autoload]
 Melhorias="*res://melhorias.gd"
 Novidades="*res://novidades.gd"
@@ -23,6 +26,7 @@ Animacao="*res://animacao.gd"
 Lobby2="*res://lobby2.gd"
 Online="*res://online2.gd"
 Amigos="*res://amigos.gd"
+Voz="*res://voz.gd"
 
 [display]
 window/size/viewport_width=1280
