@@ -6,6 +6,7 @@ const B = preload("res://boneco.gd")
 const Ilha = preload("res://ilha.gd")
 const HUD = preload("res://hud.gd")
 const Versao = preload("res://versao.gd")
+const Atualizacao = preload("res://atualizacao.gd")
 
 const REPO := "https://github.com/antonio88163/jogo/"
 const MARCA := "user://abrindo"
@@ -102,6 +103,7 @@ var perfil := {}
 var sons := {}
 var tocadores: Array[AudioStreamPlayer] = []
 var link_novo := ""
+var atualizacao: Control
 var foto := ""
 var abates_partida := 0
 var dano_partida := 0.0
@@ -1348,6 +1350,12 @@ func _procurar_atualizacao() -> void:
 		var v = JSON.parse_string(corpo.get_string_from_utf8())
 		if v is Dictionary and int(v.get("versionCode", 0)) > Versao.CODIGO and str(v.get("url", "")).begins_with(REPO):
 			link_novo = v["url"]
+			atualizacao = Atualizacao.new()
+			atualizacao.h = hud
+			atualizacao.dados = v
+			atualizacao.hide()
+			hud.add_child(atualizacao)
+			atualizacao.montar()
 			if palco.visible:
 				hud.mostrar_lobby())
 	req.request(REPO + "releases/latest/download/version.json")

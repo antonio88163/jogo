@@ -460,8 +460,10 @@ func mostrar_lobby() -> void:
 		jogo.comecar(), Vector2(370, 108), 48)
 	_em(c, Vector2(1, 1), Vector2(-392, -130))
 	if jogo.link_novo != "":
-		var n := botao(tela, "BAIXAR VERSÃO NOVA", Color("1f7a44"), func(): OS.shell_open(jogo.link_novo), Vector2(370, 54), 20)
+		var n := botao(tela, "ATUALIZAR O JOGO", Color("1f7a44"), jogo.atualizacao.abrir, Vector2(370, 54), 20)
 		_em(n, Vector2(1, 1), Vector2(-392, -264))
+		if not jogo.atualizacao.recusado:
+			jogo.atualizacao.abrir()
 	var ver := texto(tela, "versão %d" % Versao.CODIGO, 14, Color("8c96a8"))
 	_em(ver, Vector2(0, 1), Vector2(24, -28))
 
