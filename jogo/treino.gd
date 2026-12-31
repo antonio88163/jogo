@@ -14,7 +14,7 @@ var dono = null
 
 
 func _ready() -> void:
-	process_priority = 210
+	process_priority = 225
 
 
 func _process(delta: float) -> void:
@@ -22,7 +22,11 @@ func _process(delta: float) -> void:
 	if jogo == null or jogo.get("palco") == null:
 		return
 	tempo += delta
-	var treinando: bool = jogo.treino and jogo.rodando and jogo.eu != null
+	var espera: bool = jogo.get("em_espera") == true
+	# a ilha de espera antes da partida não é treino
+	if espera and Lobby2.botao_tp:
+		Lobby2.botao_tp.hide()
+	var treinando: bool = jogo.treino and not espera and jogo.rodando and jogo.eu != null
 	if is_instance_valid(arena) and (not treinando or dono != jogo.eu):
 		_desmontar(jogo)
 	if not treinando:
