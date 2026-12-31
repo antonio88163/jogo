@@ -1,7 +1,7 @@
 # senha nova com código no e-mail (servidor no Apps Script) e caixa de correio (autoload)
 extends Node
 
-const SERVIDOR := ""   # link /exec do Apps Script
+const SERVIDOR := "https://script.google.com/macros/s/AKfycbwg3_UD1VlqeSTawxcpYCNwRKSGbCGZDijeDjjpBnH7Okk6HH61cqHTW-4O3XUHSmtnVg/exec"   # link /exec do Apps Script
 const ARQUIVO := "user://correio.json"
 
 var cartas: Array = []
