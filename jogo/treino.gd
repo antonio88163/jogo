@@ -18,7 +18,7 @@ func _process(delta: float) -> void:
 		_efeito(jogo.palco)
 	for i in aros.size():
 		if is_instance_valid(aros[i]):
-			aros[i].rotation.z = tempo * (0.6 if i % 2 == 0 else -0.4)
+			aros[i].rotate_object_local(Vector3.UP, delta * (0.6 if i % 2 == 0 else -0.4))
 	if jogo.treino and jogo.rodando and jogo.eu:
 		_treinar(jogo)
 
