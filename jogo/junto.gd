@@ -7,6 +7,8 @@ var _ids := []        # amigos desta partida
 var _nicks := {}
 var _rede := {}       # id -> último dado recebido
 var _envio := 0.0
+var _reviveu := ""    # id do amigo que comprei de volta na loja
+var _t_reviveu := 0.0
 
 
 func _ready() -> void:
@@ -70,6 +72,10 @@ func _bot(l: Lutador, delta: float) -> void:
 	l.agacha = bool(d.a)
 	l.deitado = bool(d.b)
 	l.vida = float(d.h)
+	if bool(d.get("c", false)):
+		l.set_meta("abatido", true)
+	elif l.has_meta("abatido"):
+		l.remove_meta("abatido")
 	l.no.visible = l.estado != "aviao"
 
 
@@ -100,4 +106,4 @@ func _process(delta: float) -> void:
 	if _envio <= 0.0:
 		_envio = 0.1
 		Online.mandar({"t": "jogo", "d": {"p": [eu.pos.x, eu.pos.y, eu.pos.z], "g": eu.giro, "e": eu.estado,
-			"a": eu.agacha, "b": eu.deitado, "h": eu.vida, "v": eu.vivo}})
+			"a": eu.agacha, "b": eu.deitado, "h": eu.vida, "v": eu.vivo, "c": eu.has_meta("abatido"), "r": _reviveu}})
