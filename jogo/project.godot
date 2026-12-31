@@ -10,10 +10,11 @@ config/icon="res://icone.svg"
 Melhorias="*res://melhorias.gd"
 Novidades="*res://novidades.gd"
 Pernas="*res://pernas.gd"
-Conta="*res://conta2.gd"
+Conta="*res://conta3.gd"
 Seguranca="*res://seguranca.gd"
 Correio="*res://correio.gd"
 Perfil="*res://perfil.gd"
+Rank="*res://rank.gd"
 
 [display]
 window/size/viewport_width=1280
