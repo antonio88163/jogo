@@ -4,13 +4,14 @@ config_version=5
 config/name="Ilha Final"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/icon="res://icone.png"
+config/icon="res://icone.svg"
 
 [autoload]
 Melhorias="*res://melhorias.gd"
 Novidades="*res://novidades.gd"
 Pernas="*res://pernas.gd"
 Conta="*res://conta.gd"
+Nick="*res://nick.gd"
 
 [display]
 window/size/viewport_width=1280
