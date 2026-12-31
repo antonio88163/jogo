@@ -1,13 +1,16 @@
 # call de voz com os amigos da sala, no lobby e na partida (autoload). Vai pelo repasse "jogo" do servidor
 extends Node
 
-const TAXA := 8000
+const TAXA := 16000
 
 var aberto := false
 var captura: AudioEffectCapture
 var microfone: AudioStreamPlayer
 var tocadores := {}   # id -> player
-var estados := {}     # id -> {on, quando}
+var fim := {}         # id -> quando acaba o que já está na fila (ms)
+var estados := {}     # id -> {on}
+var sobra := PackedVector2Array()
+var falando := 0
 var envio := 0.0
 var aviso_on := 0.0
 var botao: Button
@@ -20,7 +23,7 @@ func _ready() -> void:
 	AudioServer.set_bus_name(i, "Mic")
 	captura = AudioEffectCapture.new()
 	AudioServer.add_bus_effect(i, captura)
-	AudioServer.set_bus_mute(i, true)   # não ouve a própria voz
+	AudioServer.set_bus_mute(i, true)
 	microfone = AudioStreamPlayer.new()
 	microfone.stream = AudioStreamMicrophone.new()
 	microfone.bus = "Mic"
@@ -30,12 +33,10 @@ func _ready() -> void:
 	add_child(camada)
 	botao = Button.new()
 	botao.focus_mode = Control.FOCUS_NONE
-	botao.position = Vector2(14, 188)
 	botao.size = Vector2(170, 52)
 	botao.pressed.connect(_alternar)
 	camada.add_child(botao)
 	lista = Label.new()
-	lista.position = Vector2(196, 188)
 	lista.add_theme_font_size_override("font_size", 16)
 	lista.add_theme_color_override("font_outline_color", Color.BLACK)
 	lista.add_theme_constant_override("outline_size", 6)
@@ -47,7 +48,6 @@ func _ready() -> void:
 	Online.connect("dados_time", _ouvir)
 
 
-# amigos de verdade que estão na mesma sala (bot não entra)
 func _amigos() -> Array:
 	var ids: Array = Online.social.get("amigos", []).map(func(a): return str(a.id))
 	return Online.sala.filter(func(j): return str(j.id) != Online.meu_id and str(j.id) in ids)
@@ -56,6 +56,7 @@ func _amigos() -> Array:
 func _alternar() -> void:
 	aberto = not aberto
 	aviso_on = 0.0
+	sobra.clear()
 	if aberto:
 		if OS.get_name() == "Android":
 			OS.request_permission("RECORD_AUDIO")
@@ -63,6 +64,20 @@ func _alternar() -> void:
 		microfone.play()
 	else:
 		microfone.stop()
+
+
+# do lado do minimapa na partida; no lobby, embaixo dos botões
+func _lugar() -> void:
+	var pos := Vector2(14, 188)
+	var jogo = get_tree().current_scene
+	if jogo and jogo.get("hud") != null and jogo.hud.raiz.visible:
+		var mapa: Control = jogo.hud.botoes["mapa"]
+		if mapa.visible:
+			pos = mapa.position + Vector2(mapa.size.x + 10, 0)
+			if pos.x + 170 > get_viewport().get_visible_rect().size.x:
+				pos.x = mapa.position.x - 180
+	botao.position = pos
+	lista.position = pos + Vector2(2, 56)
 
 
 func _process(delta: float) -> void:
@@ -73,6 +88,7 @@ func _process(delta: float) -> void:
 		if aberto:
 			_alternar()
 		return
+	_lugar()
 	botao.text = "MIC LIGADO" if aberto else "MIC DESLIGADO"
 	botao.modulate = Color("6dff8f") if aberto else Color("ff8080")
 	var texto := ""
@@ -84,21 +100,33 @@ func _process(delta: float) -> void:
 	if aviso_on <= 0.0:
 		aviso_on = 1.0
 		_mandar("")
+	if not aberto:
+		return
 	envio -= delta
-	if not aberto or envio > 0.0:
+	if envio > 0.0:
 		return
 	envio = 0.1
-	var quadros := captura.get_buffer(captura.get_frames_available())
+	sobra.append_array(captura.get_buffer(captura.get_frames_available()))
 	var passo := AudioServer.get_mix_rate() / TAXA
-	var n := mini(int(quadros.size() / passo), 2400)
+	var n := mini(int(sobra.size() / passo), 2600)
 	var bytes := PackedByteArray()
 	bytes.resize(n)
 	var pico := 0.0
 	for i in n:
-		var x: float = quadros[int(i * passo)].x
+		# média do trecho: tira o chiado de pular amostras
+		var a := int(i * passo)
+		var b := maxi(a + 1, int((i + 1) * passo))
+		var x := 0.0
+		for k in range(a, b):
+			x += sobra[k].x
+		x /= b - a
 		pico = maxf(pico, absf(x))
-		bytes[i] = clampi(int(signf(x) * sqrt(absf(x)) * 127.0) + 128, 0, 255)
-	if pico > 0.02:   # silêncio não gasta internet
+		var y := signf(x) * log(1.0 + 255.0 * minf(absf(x), 1.0)) / log(256.0)
+		bytes[i] = clampi(roundi(y * 127.0) + 128, 0, 255)
+	sobra = sobra.slice(int(n * passo))
+	# porta de ruído: segura um pouco para não cortar o fim da fala
+	falando = 4 if pico > 0.03 else falando - 1
+	if falando > 0 and n > 0:
 		_mandar(Marshalls.raw_to_base64(bytes))
 
 
@@ -110,23 +138,30 @@ func _ouvir(de: String, d: Dictionary) -> void:
 	if not d.has("voz") or not _amigos().any(func(j): return str(j.id) == de):
 		return
 	estados[de] = {"on": bool(d.get("on", false))}
-	var bytes := Marshalls.base64_to_raw(str(d.voz)) if str(d.voz) != "" else PackedByteArray()
-	if bytes.is_empty():
+	if str(d.voz) == "":
 		return
+	var bytes := Marshalls.base64_to_raw(str(d.voz))
 	if not tocadores.has(de):
 		var p := AudioStreamPlayer.new()
 		var g := AudioStreamGenerator.new()
 		g.mix_rate = TAXA
-		g.buffer_length = 0.6
+		g.buffer_length = 1.0
 		p.stream = g
 		add_child(p)
 		p.play()
 		tocadores[de] = p
 	var saida: AudioStreamGeneratorPlayback = tocadores[de].get_stream_playback()
 	var quadros := PackedVector2Array()
+	var agora := Time.get_ticks_msec()
+	if agora > int(fim.get(de, 0)):
+		# fila vazia: folga de 0,18 s para a fala não picotar
+		quadros.resize(int(TAXA * 0.18))
+		fim[de] = agora
+		fim[de] += 180
 	for b in bytes:
-		var v := (b - 128) / 127.0
-		var x := v * absf(v)
+		var y := (b - 128) / 127.0
+		var x := signf(y) * (pow(256.0, absf(y)) - 1.0) / 255.0
 		quadros.append(Vector2(x, x))
 	if saida.can_push_buffer(quadros.size()):
 		saida.push_buffer(quadros)
+		fim[de] += int(bytes.size() * 1000.0 / TAXA)
