@@ -33,7 +33,12 @@ func _ready() -> void:
 	add_child(camada)
 	botao = Button.new()
 	botao.focus_mode = Control.FOCUS_NONE
-	botao.size = Vector2(170, 52)
+	botao.size = Vector2(76, 76)
+	botao.flat = true
+	# sem o quadrado do tema: só o círculo desenhado
+	for estilo in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+		botao.add_theme_stylebox_override(estilo, StyleBoxEmpty.new())
+	botao.draw.connect(_desenhar)
 	botao.pressed.connect(_alternar)
 	camada.add_child(botao)
 	lista = Label.new()
@@ -51,6 +56,23 @@ func _ready() -> void:
 func _amigos() -> Array:
 	var ids: Array = Online.social.get("amigos", []).map(func(a): return str(a.id))
 	return Online.sala.filter(func(j): return str(j.id) != Online.meu_id and str(j.id) in ids)
+
+
+# botão redondo com microfone; desligado, um risco vermelho atravessa o desenho
+func _desenhar() -> void:
+	var c := botao.size / 2.0
+	var cor := Color("6dff8f") if aberto else Color.WHITE
+	botao.draw_circle(c, 37.0, Color(0, 0, 0, 0.45))
+	botao.draw_arc(c, 37.0, 0.0, TAU, 48, Color("6dff8f") if aberto else Color(1, 1, 1, 0.6), 3.0, true)
+	botao.draw_line(c + Vector2(0, -13), c + Vector2(0, -1), cor, 14.0)
+	botao.draw_circle(c + Vector2(0, -13), 7.0, cor)
+	botao.draw_circle(c + Vector2(0, -1), 7.0, cor)
+	botao.draw_arc(c + Vector2(0, -1), 13.0, 0.0, PI, 24, cor, 3.5, true)
+	botao.draw_line(c + Vector2(0, 12), c + Vector2(0, 20), cor, 3.5)
+	botao.draw_line(c + Vector2(-8, 20), c + Vector2(8, 20), cor, 3.5)
+	if not aberto:
+		botao.draw_line(c + Vector2(-20, -22), c + Vector2(20, 22), Color(0, 0, 0, 0.8), 9.0, true)
+		botao.draw_line(c + Vector2(-20, -22), c + Vector2(20, 22), Color("ff4d4d"), 5.0, true)
 
 
 func _alternar() -> void:
@@ -74,10 +96,10 @@ func _lugar() -> void:
 		var mapa: Control = jogo.hud.botoes["mapa"]
 		if mapa.visible:
 			pos = mapa.position + Vector2(mapa.size.x + 10, 0)
-			if pos.x + 170 > get_viewport().get_visible_rect().size.x:
-				pos.x = mapa.position.x - 180
+			if pos.x + botao.size.x > get_viewport().get_visible_rect().size.x:
+				pos.x = mapa.position.x - botao.size.x - 10
 	botao.position = pos
-	lista.position = pos + Vector2(2, 56)
+	lista.position = pos + Vector2(0, botao.size.y + 4)
 
 
 func _process(delta: float) -> void:
@@ -89,8 +111,7 @@ func _process(delta: float) -> void:
 			_alternar()
 		return
 	_lugar()
-	botao.text = "MIC LIGADO" if aberto else "MIC DESLIGADO"
-	botao.modulate = Color("6dff8f") if aberto else Color("ff8080")
+	botao.queue_redraw()
 	var texto := ""
 	for j in amigos:
 		var e: Dictionary = estados.get(str(j.id), {})

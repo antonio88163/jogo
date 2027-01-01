@@ -1097,10 +1097,8 @@ func _jogador(delta: float) -> void:
 		tocar_som("pulo", -8)
 	if mov.length() > 0.3 and int(fase_antes / 1.9) != int(eu.passo / 1.9) and not eu.deitado and not eu.agacha:
 		tocar_som("passo", -13)
-	if hud.atirando or mirando or eu.atual >= 0 or eu.deitado:
-		eu.giro = lerp_angle(eu.giro, cam_giro, minf(1.0, delta * 18.0))
-	elif mov.length() > 0.1:
-		eu.giro = lerp_angle(eu.giro, atan2(-mov.x, -mov.z), delta * 12.0)
+	# o boneco olha sempre para a frente da câmera, armado ou não: nunca fica de lado nem virado
+	eu.giro = lerp_angle(eu.giro, cam_giro, minf(1.0, delta * 18.0))
 	var dir := -camera.global_basis.z
 	var de := camera.global_position + dir * camera.global_position.distance_to(eu.pos + Vector3(0, 1.5, 0))
 	if not hud.atirando and gatilho <= 0.0:
