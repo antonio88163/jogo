@@ -1,4 +1,4 @@
-# sensibilidade no estilo Free Fire, de 0 a 200 (autoload)
+# sensibilidade de 0 a 200 e força do auxílio de mira (autoload)
 extends Node
 
 # os valores padrão são calibrados para este jogo: Geral 100 = velocidade normal
@@ -6,6 +6,7 @@ const ITENS := [["geral", "Geral", 100], ["ponto", "Ponto vermelho", 90],
 	["x2", "Mira 2x", 80], ["x4", "Mira 4x", 65]]
 # qual valor cada arma usa na mira
 const MIRAS := {"smg": "ponto", "rifle": "x2", "sniper": "x4"}
+const AUXILIO := ["DESLIGADO", "NORMAL", "FORTE"]
 
 var tela: CanvasLayer
 
@@ -123,11 +124,31 @@ func _abrir(jogo) -> void:
 		barra.value_changed.connect(func(x: float):
 			v[chave] = x
 			numero.text = str(int(x)))
+	# auxílio de mira: desligado, normal ou forte
+	var aux := HBoxContainer.new()
+	col.add_child(aux)
+	_texto(aux, "Auxílio de mira", 180)
+	var grupo := ButtonGroup.new()
+	var atual := clampi(int(jogo.perfil.get("auxilio", 2)), 0, 2)
+	for n in 3:
+		var nivel := n
+		var bt := Button.new()
+		bt.text = AUXILIO[n]
+		bt.toggle_mode = true
+		bt.button_group = grupo
+		bt.button_pressed = n == atual
+		bt.custom_minimum_size = Vector2(110, 44)
+		bt.add_theme_font_size_override("font_size", 17)
+		bt.pressed.connect(func():
+			jogo.perfil["auxilio"] = nivel)
+		aux.add_child(bt)
+	_texto(aux, "", 60)
 	var fim := HBoxContainer.new()
 	col.add_child(fim)
 	_botao(fim, "PADRÃO DO JOGO", func():
 		for i in ITENS:
 			v[i[0]] = i[2]
+		jogo.perfil["auxilio"] = 2
 		_abrir(jogo))
 	_botao(fim, "SALVAR E VOLTAR", func():
 		jogo.salvar_perfil()
